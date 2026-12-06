@@ -6,22 +6,19 @@ import { useState, useEffect } from 'react';
  * @returns {boolean} - Whether the media query currently matches
  */
 export function useMediaQuery(query) {
-  const [matches, setMatches] = useState(false);
+  const [matches, setMatches] = useState(
+    () => (typeof window !== 'undefined' ? window.matchMedia(query).matches : false)
+  );
 
   useEffect(() => {
     const media = window.matchMedia(query);
+    setMatches(media.matches);
 
-    // Set initial value
-    if (media.matches !== matches) {
-      setMatches(media.matches);
-    }
-
-    // Listen for changes
     const listener = (e) => setMatches(e.matches);
     media.addEventListener('change', listener);
 
     return () => media.removeEventListener('change', listener);
-  }, [query, matches]);
+  }, [query]);
 
   return matches;
 }

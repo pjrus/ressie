@@ -1,4 +1,4 @@
-import { esc, hrefUrl, formatDateRange } from './utils.js';
+import { esc, escHref, hrefUrl, formatDateRange } from './utils.js';
 
 // ── Preamble (parameterised) ──────────────────────────────────────────────────
 function makePreamble(settings = {}) {
@@ -89,10 +89,10 @@ function makePreamble(settings = {}) {
 
 // ── Section builders ──────────────────────────────────────────────────────────
 
-function buildHeader(h) {
+function buildHeader(h = {}) {
   const parts = [];
   if (h.phone)    parts.push(esc(h.phone));
-  if (h.email)    parts.push(`\\href{mailto:${h.email}}{\\underline{${esc(h.email)}}}`);
+  if (h.email)    parts.push(`\\href{mailto:${escHref(h.email)}}{\\underline{${esc(h.email)}}}`);
   if (h.linkedin) parts.push(`\\href{${hrefUrl(h.linkedin)}}{\\underline{${esc(h.linkedin)}}}`);
   if (h.website)  parts.push(`\\href{${hrefUrl(h.website)}}{\\underline{${esc(h.website)}}}`);
 
@@ -161,6 +161,7 @@ function buildSkills(sec) {
     .filter((r) => r.label || r.value)
     .map((r) => `     \\textbf{${esc(r.label)}}{: ${esc(r.value)}}`)
     .join(' \\\\\n');
+  if (!rows) return '';
   return `%-----------${sec.title.toUpperCase()}-----------
 \\section{${esc(sec.title)}}
  \\begin{itemize}[leftmargin=0.15in, label={}]
@@ -181,6 +182,7 @@ function buildCertifications(sec) {
         : `     ${esc(i.text)}`;
     })
     .join(' \\\\\n');
+  if (!items) return '';
   return `%-----------${sec.title.toUpperCase()}-----------
 \\section{${esc(sec.title)}}
  \\begin{itemize}[leftmargin=0.15in, label={}]
@@ -204,7 +206,7 @@ function buildSection(sec) {
 // ── Main export ───────────────────────────────────────────────────────────────
 
 export function buildLaTeX(data, settings = {}) {
-  const body = data.sections
+  const body = (data?.sections || [])
     .map(buildSection)
     .filter(Boolean)
     .join('\n\n');
@@ -213,7 +215,7 @@ export function buildLaTeX(data, settings = {}) {
 \\begin{document}
 
 %-----------HEADING-----------
-${buildHeader(data.header)}
+${buildHeader(data?.header)}
 
 ${body}
 

@@ -12,9 +12,7 @@ import {
   loadResume,
   loadResumesList,
   exportFullBackup,
-  importFullBackup,
 } from '../utils/storageManager.js';
-import { getThumbnail } from '../utils/thumbnailManager.js';
 import { buildLaTeX } from '../latex/builder.js';
 import { buildAwesomeCV } from '../latex/awesomecv-builder.js';
 import { buildDeedyResume } from '../latex/deedy-builder.js';
@@ -454,10 +452,10 @@ export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme
                     </div>
 
                     {/* Thumbnail preview */}
-                    {getThumbnail(resume.id) && (
+                    {resume.thumbnail && (
                       <div className="card-preview">
                         <img
-                          src={getThumbnail(resume.id)}
+                          src={resume.thumbnail}
                           alt={`${resume.name} thumbnail`}
                           onClick={() => onSelectResume(resume.id)}
                         />

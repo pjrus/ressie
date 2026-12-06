@@ -4,6 +4,7 @@
  */
 
 import { loadVersions } from './versionManager.js';
+import { uid } from '../data/defaultData.js';
 
 const STORAGE_KEYS = {
   RESUMES_LIST: 'ressie:resumes',
@@ -29,9 +30,6 @@ function getItemWithLegacy(key, legacyKey) {
   }
   return legacyValue;
 }
-
-// Generate a unique ID (7-char random string)
-const uid = () => Math.random().toString(36).slice(2, 9);
 
 /**
  * Load the list of all resume metadata from localStorage
@@ -277,32 +275,6 @@ export function exportResumeJSON(id) {
     return JSON.stringify(exportData, null, 2);
   } catch (err) {
     console.error(`Error exporting resume ${id}:`, err);
-    return null;
-  }
-}
-
-/**
- * Check localStorage quota usage
- * @returns {Object} {used, total, percentage}
- */
-export function getStorageQuota() {
-  try {
-    let totalSize = 0;
-    for (let key in localStorage) {
-      if (localStorage.hasOwnProperty(key)) {
-        totalSize += localStorage[key].length + key.length;
-      }
-    }
-    // Rough estimate: localStorage limit is ~5-10MB (varies by browser)
-    const estimatedLimit = 10 * 1024 * 1024; // 10MB
-    const percentage = (totalSize / estimatedLimit) * 100;
-    return {
-      used: totalSize,
-      total: estimatedLimit,
-      percentage: Math.round(percentage),
-    };
-  } catch (err) {
-    console.error('Error checking storage quota:', err);
     return null;
   }
 }

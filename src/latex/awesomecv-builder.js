@@ -107,6 +107,7 @@ function buildSkills(sec) {
     .filter((r) => r.label || r.value)
     .map((r) => `  \\cvskill\n    {${esc(r.label)}}\n    {${esc(r.value)}}`)
     .join('\n\n');
+  if (!rows) return '';
   return `\\cvsection{${esc(sec.title)}}\n\\begin{cvskills}\n\n${rows}\n\n\\end{cvskills}`;
 }
 
@@ -120,6 +121,7 @@ function buildCertifications(sec) {
       return `  \\cvhonor\n    {${title}}\n    {}\n    {}\n    {}`;
     })
     .join('\n\n');
+  if (!rows) return '';
   return `\\cvsection{${esc(sec.title)}}\n\\begin{cvhonors}\n\n${rows}\n\n\\end{cvhonors}`;
 }
 

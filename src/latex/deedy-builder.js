@@ -1,4 +1,4 @@
-import { esc, hrefUrl, formatDateRange } from './utils.js';
+import { esc, escHref, hrefUrl, formatDateRange } from './utils.js';
 
 function makePreamble(settings = {}) {
   const fontSize = settings.fontSize || '10';
@@ -39,7 +39,7 @@ function makePreamble(settings = {}) {
 function buildHeader(header = {}) {
   const parts = [];
   if (header.phone) parts.push(esc(header.phone));
-  if (header.email) parts.push(`\\href{mailto:${header.email}}{${esc(header.email)}}`);
+  if (header.email) parts.push(`\\href{mailto:${escHref(header.email)}}{${esc(header.email)}}`);
 
   if (header.website) {
     const siteUrl = hrefUrl(header.website);
@@ -57,10 +57,6 @@ function buildHeader(header = {}) {
 {\\Huge\\bfseries ${esc(header.name)}}\\\\[2pt]
 {\\small\\color{deedymuted}${parts.join(' \\textbar\\ ')} }
 \\end{center}`;
-}
-
-function sectionByType(data, type) {
-  return data.sections.find((section) => section.type === type);
 }
 
 function buildHeadingRow(left, right, leftWidth = '0.72\\linewidth', rightWidth = '0.24\\linewidth') {
@@ -151,6 +147,7 @@ function buildSkillsSection(sec) {
     .filter((entry) => entry.label || entry.value)
     .map((entry) => `\\textbf{${esc(entry.label)}}: ${esc(entry.value)}`)
     .join('\\\\\n');
+  if (!rows) return '';
 
   return `\\section{${esc(sec.title || 'Skills')}}
 ${rows}`;
@@ -165,16 +162,14 @@ function buildCertificationsSection(sec) {
       return link ? `\\href{${link}}{${esc(entry.text)}}` : esc(entry.text);
     })
     .join('\\\\\n');
+  if (!rows) return '';
 
   return `\\section{${esc(sec.title || 'Awards')}}
 ${rows}`;
 }
 
 function buildSectionOrder(data) {
-  const order = ['education', 'experience', 'projects', 'skills', 'certifications'];
-  return order
-    .map((type) => sectionByType(data, type))
-    .filter(Boolean)
+  return (data?.sections || [])
     .map((sec) => {
       switch (sec.type) {
         case 'education': return buildEducationSection(sec);

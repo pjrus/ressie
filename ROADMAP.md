@@ -12,21 +12,19 @@ This roadmap tracks what is already built and outlines planned milestones ground
 - **Form-based LaTeX editor** — structured editing for Header, Education, Experience, Projects, Technical Skills, and Awards / Certifications with drag-and-drop section reordering via `@dnd-kit` (`FormPane.jsx`).
 - **Three -> Four LaTeX templates** — live switching between Jake's Resume (`builder.js`), Awesome-CV (`awesomecv-builder.js`), Deedy Resume (`deedy-builder.js`), and Harvard CV (`harvard-builder.js`).
 - **In-browser LaTeX compilation & live PDF preview** — debounced auto-compile via `@siglum/engine` (TeX Live WebAssembly in a Web Worker), zoomable PDF viewer with fullscreen mode (`PdfViewer.jsx`, `Editor.jsx`), and `.tex` / `.pdf` export.
+- **Version history & checkpoints** — auto-saves, labeled manual checkpoints, filtering, inline rename, delete, and safe restore via a slide-over drawer (`src/utils/versionManager.js`, `VersionHistoryDrawer.jsx`, `Editor.jsx`).
 - **Static GitHub Pages deployment** — pure static Vite build deployed via `.github/workflows/deploy.yml` with zero backend.
 
 ---
 
 ## Near-Term (v1.1 — Completing Existing Foundations)
 
-1. **Version History UI**
-   - Wire `frontend/src/utils/versionManager.js` (`saveVersion`, `loadVersions`, `restoreVersion`) into `Editor.jsx` and `App.jsx`.
-   - Add a version history drawer/panel to browse auto-saves and manual snapshots, label checkpoints, and restore previous states.
-2. **AltaCV Template Support**
-   - Bundle `altacv.cls` in `frontend/src/latex/`, add `frontend/src/latex/altacv-builder.js`, and register AltaCV in the template switcher (`CreateResumeModal.jsx`, `Editor.jsx`).
-3. **Rich Inline Formatting & Field Controls**
+1. **AltaCV Template Support**
+   - Bundle `altacv.cls` in `src/latex/`, add `src/latex/altacv-builder.js`, and register AltaCV in the template switcher (`CreateResumeModal.jsx`, `Editor.jsx`).
+2. **Rich Inline Formatting & Field Controls**
    - Support safe inline formatting (bold, italic, inline links) in bullet points without requiring raw LaTeX.
    - Add bullet-level drag-and-drop reordering and quick duplicate/move actions within Experience and Projects.
-4. **Page-Fit & Margin Controls**
+3. **Page-Fit & Margin Controls**
    - Expose per-résumé typography/spacing settings (font size, page margins, section spacing, page size A4 vs. US Letter) in `settings` so users can fit a résumé onto 1 page without editing `.tex`.
    - Show a clear page-count badge / 1-page overflow indicator in the preview header.
 
