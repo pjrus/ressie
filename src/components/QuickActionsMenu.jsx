@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect } from 'react';
 
 export default function QuickActionsMenu({ resumeId, resume, onAction, isOpen, onClose }) {
   const menuRef = useRef(null);

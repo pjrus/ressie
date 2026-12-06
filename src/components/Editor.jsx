@@ -275,24 +275,30 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
   // ── Version history handlers ───────────────────────────────────────────────
   const handleCreateCheckpoint = async (label = '') => {
     if (!activeResumeId) return;
-    if (onSave) {
-      await onSave();
-    }
-    const saved = saveVersion(activeResumeId, resumeData, settings, label, true);
-    refreshVersions();
-    if (saved) {
-      showHistoryFeedback(`Saved checkpoint "${saved.label}"`);
+    try {
+      if (onSave) {
+        await onSave();
+      }
+      const saved = saveVersion(activeResumeId, resumeData, settings, label, true);
+      refreshVersions();
+      if (saved) {
+        showHistoryFeedback(`Saved checkpoint "${saved.label}"`);
+      } else {
+        showHistoryFeedback('Could not save checkpoint (storage may be full)');
+      }
+    } catch (err) {
+      showHistoryFeedback(err.message || 'Failed to save checkpoint');
     }
   };
 
   const handleRestoreFromHistory = (versionId) => {
     if (!activeResumeId) return;
+    const restored = restoreVersion(activeResumeId, versionId);
+    if (!restored) return;
+
     const savedSafety = hasContentChanged(activeResumeId, resumeData, settings)
       ? saveVersion(activeResumeId, resumeData, settings, 'Before restore', false)
       : null;
-
-    const restored = restoreVersion(activeResumeId, versionId);
-    if (!restored) return;
 
     if (onRestoreVersion) {
       onRestoreVersion(restored.data, restored.settings);

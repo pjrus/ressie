@@ -1,4 +1,4 @@
-import { esc, hrefUrl, formatDateRange } from './utils.js';
+import { esc, escHref, hrefUrl, formatDateRange } from './utils.js';
 
 // ── Preamble (Harvard OCS CV style) ───────────────────────────────────────────
 function makePreamble(settings = {}) {
@@ -67,7 +67,7 @@ function makePreamble(settings = {}) {
 function buildHeader(h = {}) {
   const parts = [];
   if (h.phone)    parts.push(esc(h.phone));
-  if (h.email)    parts.push(`\\href{mailto:${h.email}}{${esc(h.email)}}`);
+  if (h.email)    parts.push(`\\href{mailto:${escHref(h.email)}}{${esc(h.email)}}`);
   if (h.linkedin) parts.push(`\\href{${hrefUrl(h.linkedin)}}{${esc(h.linkedin)}}`);
   if (h.website)  parts.push(`\\href{${hrefUrl(h.website)}}{${esc(h.website)}}`);
 

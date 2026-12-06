@@ -15,11 +15,16 @@ export const esc = (s = '') =>
     '~': '\\~{}',
   }[c] ?? c));
 
-// Normalise a URL: prepend https:// only if no protocol present
+// Escape characters that break LaTeX \href{...} arguments
+export const escHref = (s = '') =>
+  String(s).trim().replace(/[\\{}%#]/g, (c) => `\\${c}`);
+
+// Normalise a URL: prepend https:// only if no protocol present, and escape for \href
 export const hrefUrl = (url) => {
   if (!url?.trim()) return '';
   const u = url.trim();
-  return /^https?:\/\//i.test(u) ? u : `https://${u}`;
+  const normalized = /^https?:\/\//i.test(u) ? u : `https://${u}`;
+  return escHref(normalized);
 };
 
 // Format a dateRange object { startMonth, startYear, endMonth, endYear, present }

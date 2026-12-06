@@ -57,40 +57,6 @@ export function saveThumbnail(resumeId, base64Data) {
 }
 
 /**
- * Retrieves a thumbnail from a resume
- * @param {string} resumeId - The resume ID
- * @returns {string|null} Base64 data URL of the thumbnail, or null if not found
- */
-export function getThumbnail(resumeId) {
-  try {
-    const resumes = loadResumesList();
-    const resume = resumes.find(r => r.id === resumeId);
-    return resume?.thumbnail || null;
-  } catch (error) {
-    console.error('Failed to get thumbnail:', error);
-    return null;
-  }
-}
-
-/**
- * Clears a thumbnail from a resume
- * @param {string} resumeId - The resume ID
- */
-export function clearThumbnail(resumeId) {
-  try {
-    const resumes = loadResumesList();
-    const resumeIndex = resumes.findIndex(r => r.id === resumeId);
-
-    if (resumeIndex !== -1) {
-      delete resumes[resumeIndex].thumbnail;
-      saveResumesList(resumes);
-    }
-  } catch (error) {
-    console.error('Failed to clear thumbnail:', error);
-  }
-}
-
-/**
  * Captures and saves a thumbnail in one operation
  * @param {React.RefObject} pdfViewerRef - Reference to the PdfViewer container
  * @param {string} resumeId - The resume ID

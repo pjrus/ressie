@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { importResumeJSON, validateResumeJSON } from '../utils/storageManager';
+import { importFullBackup, importResumeJSON, validateResumeJSON } from '../utils/storageManager';
 
 const ImportResumeModal = ({ onClose, onImportSuccess }) => {
   const fileInputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [parsedData, setParsedData] = useState(null);
+  const [importType, setImportType] = useState('single'); // 'single' | 'backup'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [importSuccess, setImportSuccess] = useState(false);
@@ -25,14 +26,16 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
       const text = await file.text();
       const data = JSON.parse(text);
 
-      // Validate structure
-      const validation = validateResumeJSON(data, 'single');
+      // Detect full backup vs single resume export
+      const type = Array.isArray(data?.resumes) ? 'backup' : 'single';
+      const validation = validateResumeJSON(data, type);
       if (!validation.isValid) {
         setError(validation.errors[0]);
         setSelectedFile(null);
         return;
       }
 
+      setImportType(type);
       setParsedData(data);
     } catch (err) {
       if (err instanceof SyntaxError) {
@@ -51,6 +54,20 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
     setError('');
 
     try {
+      if (importType === 'backup') {
+        const result = importFullBackup(parsedData);
+        if (!result.success) {
+          setError(result.message || 'Failed to import backup.');
+          setLoading(false);
+          return;
+        }
+        setImportSuccess(true);
+        setTimeout(() => {
+          onImportSuccess(null, `${result.importedCount} resumes`);
+        }, 500);
+        return;
+      }
+
       const newId = importResumeJSON(parsedData);
       if (!newId) {
         setError('Failed to import resume. Please check the file format.');
@@ -88,7 +105,7 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
 
         <div className="modal-content">
           <p style={{ marginBottom: '16px', fontSize: '13px', lineHeight: 1.5, color: 'var(--tx-secondary)' }}>
-            Select a JSON file exported from this app to import a resume.
+            Select a single resume or full backup JSON file exported from this app.
           </p>
 
           <input
@@ -137,9 +154,17 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
 
           {parsedData && !error && !importSuccess && (
             <div style={{ marginTop: '12px', padding: '12px', background: 'var(--bg-overlay)', border: '1px solid var(--border)', fontSize: '12px', color: 'var(--tx-secondary)' }}>
-              <strong>Resume Name:</strong> {parsedData.metadata?.name || 'Unnamed'}
-              <br />
-              <strong>Template:</strong> {parsedData.metadata?.template || 'Unknown'}
+              {importType === 'backup' ? (
+                <>
+                  <strong>Full Backup:</strong> {parsedData.resumes.length} resume{parsedData.resumes.length === 1 ? '' : 's'}
+                </>
+              ) : (
+                <>
+                  <strong>Resume Name:</strong> {parsedData.metadata?.name || 'Unnamed'}
+                  <br />
+                  <strong>Template:</strong> {parsedData.metadata?.template || 'Unknown'}
+                </>
+              )}
             </div>
           )}
         </div>

@@ -4,7 +4,6 @@ import Dashboard from './components/Dashboard.jsx';
 import { defaultResumeData, defaultSettings } from './data/defaultData.js';
 import {
   loadResumesList,
-  saveResumesList,
   createResume,
   loadResume,
   saveResume,
@@ -135,8 +134,6 @@ export default function App() {
       onUpdate={setResumesList}
       theme={theme}
       toggleTheme={toggleTheme}
-      defaultData={defaultResumeData}
-      defaultSettings={defaultSettings}
     />
   );
 }

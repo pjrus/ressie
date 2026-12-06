@@ -3,7 +3,7 @@
  * Handles auto-saving versions and restoring from history
  */
 
-const uid = () => Math.random().toString(36).slice(2, 9);
+import { uid } from '../data/defaultData.js';
 
 const STORAGE_KEYS = {
   RESUME_VERSIONS: (id) => `ressie:resume:${id}:versions`,
@@ -161,30 +161,6 @@ export function deleteVersion(resumeId, versionId) {
     }
   } catch (err) {
     console.error(`Error deleting version ${versionId}:`, err);
-  }
-}
-
-/**
- * Prune old versions, keeping only the N most recent
- * @param {string} resumeId - Resume ID
- * @param {Array} versions - Optional versions array (if not provided, loads from storage)
- * @param {number} maxCount - Maximum versions to keep (default: 20)
- */
-export function pruneVersions(resumeId, versions = null, maxCount = 20) {
-  try {
-    const verList = versions || loadVersions(resumeId);
-
-    if (verList.length > maxCount) {
-      // Keep only the most recent maxCount versions
-      const pruned = verList.slice(-maxCount);
-      localStorage.setItem(STORAGE_KEYS.RESUME_VERSIONS(resumeId), JSON.stringify(pruned));
-      return pruned;
-    }
-
-    return verList;
-  } catch (err) {
-    console.error(`Error pruning versions for resume ${resumeId}:`, err);
-    return [];
   }
 }
 
