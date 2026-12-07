@@ -100,9 +100,52 @@ Ressie implements the **Model Context Protocol (`2026-07-28`)** via TypeScript S
 - **3 Prompts**: `convert-cv-to-ressie`, `tailor-resume-to-job`, `review-resume-ats`
 - **2 Skills over MCP (`io.modelcontextprotocol/skills`, SEP-2640)**: `ressie-resume-authoring` and `ressie-job-tailoring` in `mcp/skills/`
 
-### 1. Local Stdio Server (Claude Desktop, Claude Code, Cursor)
+### Client Connection Quick Starts (Claude, Codex, Antigravity & General)
 
-Run directly or configure your MCP host to launch `mcp/stdio.js` (persists to `~/.ressie/resumes.json` by default; override via `--store <path>` or `RESSIE_MCP_STORE`):
+See [`docs/mcp-setup-guide.md`](docs/mcp-setup-guide.md) for the complete step-by-step setup guide, config file paths, custom `--store` / `RESSIE_MCP_STORE` options, and troubleshooting. All local transports persist to **`~/.ressie/resumes.json`** by default (`mcp/stdio.js` writes diagnostics strictly to `stderr` so `stdout` stays clean JSON-RPC).
+
+#### 1. Claude (Claude Code CLI & Claude Desktop)
+
+- **Claude Code CLI (stdio):**
+  ```bash
+  claude mcp add ressie -- node /absolute/path/to/ressie/mcp/stdio.js
+  ```
+- **Claude Code CLI (Streamable HTTP, with `npm run mcp:http` running):**
+  ```bash
+  claude mcp add --transport http ressie http://127.0.0.1:3333/mcp
+  ```
+- **Claude Desktop:** Add `"ressie"` under `"mcpServers"` in `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows: `%APPDATA%\Claude\claude_desktop_config.json`), then fully quit and restart Claude Desktop.
+
+#### 2. Codex (OpenAI Codex CLI, IDE Extension & Desktop App)
+
+- **Codex CLI (stdio):**
+  ```bash
+  codex mcp add ressie -- node /absolute/path/to/ressie/mcp/stdio.js
+  ```
+- **Codex CLI (Streamable HTTP, with `npm run mcp:http` running):**
+  ```bash
+  codex mcp add ressie --url http://127.0.0.1:3333/mcp
+  ```
+- **Manual `config.toml`** (`~/.codex/config.toml` or `.codex/config.toml`):
+  ```toml
+  [mcp_servers.ressie]
+  command = "node"
+  args = ["/absolute/path/to/ressie/mcp/stdio.js"]
+  ```
+
+#### 3. Antigravity (Antigravity CLI `agy`, App & IDE)
+
+- **Antigravity CLI:**
+  ```bash
+  agy mcp add ressie -- node /absolute/path/to/ressie/mcp/stdio.js
+  # or Streamable HTTP (requires "npm run mcp:http" running):
+  agy mcp add --type http ressie http://127.0.0.1:3333/mcp
+  ```
+- **Antigravity App & IDE:** Add `"ressie"` to `~/.gemini/config/mcp_config.json` (global) or `<workspace>/.agents/mcp_config.json` using either `"command"`/`"args"` (`stdio`) or `"url": "http://127.0.0.1:3333/mcp"` (Streamable HTTP; legacy HTTP+SSE is unsupported).
+
+#### 4. General (Any MCP Client — Cursor, VS Code, Windsurf & Beyond)
+
+Any standard `stdio` MCP host works with:
 
 ```json
 {
@@ -115,9 +158,7 @@ Run directly or configure your MCP host to launch `mcp/stdio.js` (persists to `~
 }
 ```
 
-Diagnostics are written exclusively to `stderr` so `stdout` remains a clean JSON-RPC channel.
-
-### 2. Local Streamable HTTP (`127.0.0.1:3333/mcp`)
+### Local Streamable HTTP (`127.0.0.1:3333/mcp`)
 
 ```bash
 npm run mcp:http
@@ -126,15 +167,15 @@ npm run mcp:http
 - Binds strictly to loopback `127.0.0.1` (default port `3333`) with `localhostHostValidation()` and `localhostOriginValidation()` DNS-rebinding guards and loopback-only CORS.
 - Exposes stateless `2026-07-28` Streamable HTTP at `POST /mcp` (including `subscriptions/listen`), health status at `GET /health`, and opt-in browser bridge endpoints at `GET|PUT /bridge/state` and `GET /bridge/events`.
 
-### 3. Skills over MCP
+### Skills over MCP
 
 The server loads `mcp/skills/ressie-resume-authoring` and `mcp/skills/ressie-job-tailoring` via `loadSkills` (`@modelcontextprotocol/server/ext/skills/node`), advertising `io.modelcontextprotocol/skills` in `server/discover` and serving verified `SKILL.md` guides over `skills/list`, `skills/get`, and `resources/read`.
 
-### 4. WebMCP In-Browser Control
+### WebMCP In-Browser Control
 
 In browsers supporting the W3C Web Machine Learning CG `document.modelContext` API, `src/mcp/webMcp.js` automatically registers **10 `ressie_*` tools** via `document.modelContext.registerTool(toolDef, { signal })` with `AbortController` cleanup — allowing in-browser AI assistants to read and update the active UI and `localStorage` directly without running Node.js.
 
-### 5. Opt-In Live Bridge
+### Opt-In Live Bridge
 
 To keep browser state synchronized with external MCP clients (e.g., Claude Desktop or Cursor editing while you watch the live WASM PDF preview update):
 
@@ -144,7 +185,7 @@ To keep browser state synchronized with external MCP clients (e.g., Claude Deskt
 
 Browser edits push to `PUT /bridge/state` and external MCP edits stream back over `GET /bridge/events` SSE.
 
-### 6. MCP Inspector
+### MCP Inspector
 
 ```bash
 npm run mcp:inspect
@@ -185,6 +226,7 @@ ressie/
 ├── DESIGN.md                         # Design system tokens & rules
 ├── ROADMAP.md                        # Product & engineering roadmap
 ├── docs/
+│   ├── mcp-setup-guide.md          # Client connection guide (Claude, Codex, Antigravity & general)
 │   ├── mcp-integration-plan.md       # MCP 2026-07-28 & WebMCP implementation plan
 │   ├── version-history-ui-plan.md    # Version history UI implementation plan
 │   └── mcp-guides/                   # Official MCP 2026-07-28, TS SDK v2 & WebMCP reference guides
@@ -255,6 +297,7 @@ ressie/
 
 - [`AGENTS.md`](AGENTS.md) — Repo conventions, LaTeX/domain purity rules, MCP `2026-07-28` & SDK v2 patterns, and explicit anti-patterns.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — End-to-end system diagrams, schemas, `localStorage` keys, compile pipeline, and security boundaries.
+- [`docs/mcp-setup-guide.md`](docs/mcp-setup-guide.md) — Step-by-step connection guides for Claude, Codex, Antigravity, and general MCP clients (`stdio`, Streamable HTTP, and WebMCP).
 - [`docs/mcp-integration-plan.md`](docs/mcp-integration-plan.md) — Detailed design specification for the MCP `2026-07-28` and WebMCP control interface.
 - [`docs/mcp-guides/`](docs/mcp-guides/README.md) — Local mirror of official MCP `2026-07-28` specification docs, TypeScript SDK v2 guides, and W3C WebMCP reference.
 

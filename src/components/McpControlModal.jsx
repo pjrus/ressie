@@ -22,13 +22,35 @@ const ALL_TOOL_ROWS = [
   })),
 ];
 
-const SETUP_SNIPPETS = [
+const CLIENT_SETUP_GUIDES = [
   {
-    id: 'stdio-config',
-    title: 'Claude Desktop / Cursor — stdio config',
-    description:
-      'Add to claude_desktop_config.json or .cursor/mcp.json (replace /path/to/ressie with your local clone path).',
-    code: `{
+    id: 'claude',
+    label: 'Claude',
+    note: 'Claude Code stores global servers in ~/.claude.json (with -s user) or workspace servers in .mcp.json (-s project). Claude Desktop uses claude_desktop_config.json (macOS: ~/Library/Application Support/Claude/; Windows: %APPDATA%\\Claude\\) — fully quit and restart Claude Desktop after saving.',
+    snippets: [
+      {
+        id: 'claude-code-stdio',
+        title: 'Claude Code CLI — stdio (recommended)',
+        description:
+          'Register Ressie locally (replace /path/to/ressie with your local clone path; add -s user before ressie for global access).',
+        code: `claude mcp add ressie -- node /path/to/ressie/mcp/stdio.js`,
+      },
+      {
+        id: 'claude-code-http',
+        title: 'Claude Code CLI — Streamable HTTP',
+        description:
+          'Start npm run mcp:http first if you also want live browser PDF sync over Local Bridge.',
+        code: `npm run mcp:http
+
+# In another terminal:
+claude mcp add --transport http ressie http://127.0.0.1:3333/mcp`,
+      },
+      {
+        id: 'claude-desktop',
+        title: 'Claude Desktop — claude_desktop_config.json',
+        description:
+          'Open Settings → Developer → Edit Config in Claude Desktop, paste under "mcpServers", then restart the app.',
+        code: `{
   "mcpServers": {
     "ressie": {
       "command": "node",
@@ -36,24 +58,119 @@ const SETUP_SNIPPETS = [
     }
   }
 }`,
+      },
+    ],
   },
   {
-    id: 'stdio-cli',
-    title: 'Claude Code CLI / npm — stdio',
-    description: 'Register the stdio server from your local checkout or run it directly via npm.',
-    code: `claude mcp add ressie -- node /path/to/ressie/mcp/stdio.js
-# or start locally via npm:
-npm run mcp:stdio`,
+    id: 'codex',
+    label: 'Codex',
+    note: 'Codex CLI, the IDE extension, and the Codex desktop app share ~/.codex/config.toml (plus project-level .codex/config.toml). Verify active connections with codex mcp list, codex mcp show ressie, or /mcp inside a session.',
+    snippets: [
+      {
+        id: 'codex-cli-stdio',
+        title: 'Codex CLI — stdio (recommended)',
+        description:
+          'Register Ressie via CLI (add --env RESSIE_MCP_STORE=/path/to/resumes.json before -- to customize storage).',
+        code: `codex mcp add ressie -- node /path/to/ressie/mcp/stdio.js`,
+      },
+      {
+        id: 'codex-cli-http',
+        title: 'Codex CLI — Streamable HTTP',
+        description:
+          'Start npm run mcp:http first to point Codex at the loopback http://127.0.0.1:3333/mcp endpoint.',
+        code: `npm run mcp:http
+
+# In another terminal:
+codex mcp add ressie --url http://127.0.0.1:3333/mcp`,
+      },
+      {
+        id: 'codex-toml',
+        title: 'Codex config.toml (~/.codex/config.toml)',
+        description:
+          'Manual TOML entry shared across Codex CLI, IDE extensions, and desktop app.',
+        code: `[mcp_servers.ressie]
+command = "node"
+args = ["/path/to/ressie/mcp/stdio.js"]
+
+# Or connect via Streamable HTTP while "npm run mcp:http" is running:
+# [mcp_servers.ressie]
+# url = "http://127.0.0.1:3333/mcp"`,
+      },
+    ],
   },
   {
-    id: 'streamable-http',
-    title: 'Streamable HTTP Server (2026-07-28 stateless)',
-    description:
-      'Run the localhost HTTP bridge + stateless MCP endpoint at http://127.0.0.1:3333/mcp, then connect in the Local Bridge tab.',
-    code: `# 1. Start the local MCP + Bridge HTTP server
+    id: 'antigravity',
+    label: 'Antigravity',
+    note: 'Antigravity CLI, App, and IDE read ~/.gemini/config/mcp_config.json globally and .agents/mcp_config.json per workspace. UI paths: App (Customizations → Installed → MCP Servers) or IDE (… → MCP Servers → Manage MCP Servers → View raw config). Legacy HTTP+SSE is unsupported.',
+    snippets: [
+      {
+        id: 'agy-cli',
+        title: 'Antigravity CLI (agy mcp add)',
+        description:
+          'Register stdio or Streamable HTTP via agy, then inspect status with agy mcp list or interactive /mcp.',
+        code: `# Stdio (recommended default):
+agy mcp add ressie -- node /path/to/ressie/mcp/stdio.js
+
+# Or Streamable HTTP (requires "npm run mcp:http" running):
+agy mcp add --type http ressie http://127.0.0.1:3333/mcp`,
+      },
+      {
+        id: 'agy-config-stdio',
+        title: 'Antigravity mcp_config.json — stdio',
+        description:
+          'Paste into ~/.gemini/config/mcp_config.json or <workspace>/.agents/mcp_config.json.',
+        code: `{
+  "mcpServers": {
+    "ressie": {
+      "command": "node",
+      "args": ["/path/to/ressie/mcp/stdio.js"]
+    }
+  }
+}`,
+      },
+      {
+        id: 'agy-config-http',
+        title: 'Antigravity mcp_config.json — Streamable HTTP',
+        description:
+          'Start npm run mcp:http first; both "url" and "serverUrl" are supported in mcp_config.json.',
+        code: `{
+  "mcpServers": {
+    "ressie": {
+      "url": "http://127.0.0.1:3333/mcp"
+    }
+  }
+}`,
+      },
+    ],
+  },
+  {
+    id: 'general',
+    label: 'General',
+    note: 'Works with Cursor, VS Code, Windsurf, Zed, MCP Inspector, and custom MCP 2026-07-28 clients. Both transports store résumés in ~/.ressie/resumes.json (override with --store or RESSIE_MCP_STORE). See docs/mcp-setup-guide.md for the full reference.',
+    snippets: [
+      {
+        id: 'general-stdio',
+        title: 'Generic stdio JSON (Cursor / Windsurf / mcpServers)',
+        description:
+          'Standard stdio server entry for .cursor/mcp.json or any client expecting an "mcpServers" map.',
+        code: `{
+  "mcpServers": {
+    "ressie": {
+      "command": "node",
+      "args": ["/path/to/ressie/mcp/stdio.js"]
+    }
+  }
+}`,
+      },
+      {
+        id: 'general-http',
+        title: 'Streamable HTTP Server (2026-07-28 stateless)',
+        description:
+          'Start the loopback HTTP + Local Bridge server on 127.0.0.1:3333/mcp, then connect in the Local Bridge tab.',
+        code: `# 1. Start the local MCP + Bridge HTTP server
 npm run mcp:http
 
-# 2. Client config for MCP 2026-07-28 Streamable HTTP:
+# 2. Point your MCP 2026-07-28 Streamable HTTP client at:
 {
   "mcpServers": {
     "ressie-http": {
@@ -62,12 +179,15 @@ npm run mcp:http
     }
   }
 }`,
-  },
-  {
-    id: 'inspector',
-    title: 'MCP Inspector',
-    description: 'Interactively test tools, schemas, and payloads in the official MCP Inspector.',
-    code: `npm run mcp:inspect`,
+      },
+      {
+        id: 'general-inspector',
+        title: 'MCP Inspector',
+        description:
+          'Interactively inspect schemas, test ressie_* tools, and browse prompts & SEP-2640 skills.',
+        code: `npm run mcp:inspect`,
+      },
+    ],
   },
 ];
 
@@ -108,6 +228,7 @@ export default function McpControlModal({
   onPullBridge,
 }) {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'bridge' | 'setup'
+  const [setupClient, setSetupClient] = useState('claude'); // 'claude' | 'codex' | 'antigravity' | 'general'
   const [toolFilter, setToolFilter] = useState('all'); // 'all' | 'webmcp' | 'local'
   const [toolSearch, setToolSearch] = useState('');
   const [urlInput, setUrlInput] = useState(bridgeConfig.url || DEFAULT_BRIDGE_URL);
@@ -146,6 +267,8 @@ export default function McpControlModal({
   const urlValid = isLoopbackUrl(urlInput);
   const isConnected = bridgeStatus === 'connected';
   const isConnecting = bridgeStatus === 'connecting';
+  const activeSetupGuide =
+    CLIENT_SETUP_GUIDES.find((guide) => guide.id === setupClient) || CLIENT_SETUP_GUIDES[0];
 
   const normalizedQuery = toolSearch.trim().toLowerCase();
   const visibleTools = ALL_TOOL_ROWS.filter((tool) => {
@@ -477,12 +600,29 @@ export default function McpControlModal({
           {activeTab === 'setup' && (
             <>
               <p className="mcp-lead">
-                Connect Claude Desktop, Claude Code, Cursor, or MCP Inspector to Ressie&apos;s local{' '}
-                <code>stdio</code> or stateless <code>2026-07-28</code> Streamable HTTP server.
+                Connect Claude, Codex, Antigravity, or any MCP-compatible host to Ressie&apos;s
+                local <code>stdio</code> or stateless <code>2026-07-28</code> Streamable HTTP
+                server.
               </p>
 
+              <div className="mcp-filter-pills" role="group" aria-label="Choose MCP client guide">
+                {CLIENT_SETUP_GUIDES.map((guide) => (
+                  <button
+                    key={guide.id}
+                    type="button"
+                    className={`mcp-filter-pill ${setupClient === guide.id ? 'is-active' : ''}`}
+                    aria-pressed={setupClient === guide.id}
+                    onClick={() => setSetupClient(guide.id)}
+                  >
+                    {guide.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mcp-alert mcp-alert--info">{activeSetupGuide.note}</div>
+
               <div className="mcp-snippet-list">
-                {SETUP_SNIPPETS.map((item) => (
+                {activeSetupGuide.snippets.map((item) => (
                   <div key={item.id} className="mcp-snippet-card">
                     <div className="mcp-snippet-head">
                       <div className="mcp-snippet-title-wrap">
