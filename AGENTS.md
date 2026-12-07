@@ -19,6 +19,7 @@ ressie/
 ├── ARCHITECTURE.md                # End-to-end architecture, data flows, storage keys, boundaries
 ├── ROADMAP.md                     # Shipped capabilities & upcoming milestones
 ├── docs/
+│   ├── mcp-setup-guide.md         # MCP connection guide (Claude, Codex, Antigravity, general)
 │   ├── version-history-ui-plan.md # Version History UI design spec
 │   ├── mcp-integration-plan.md    # Full MCP 2026-07-28 & WebMCP integration spec
 │   └── mcp-guides/                # Local mirror of MCP 2026-07-28 spec, TS SDK v2, WebMCP reference
