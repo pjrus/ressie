@@ -110,4 +110,44 @@ describe('latex template builders', () => {
     assert.ok(projectsIdx !== -1 && educationIdx !== -1);
     assert.ok(projectsIdx < educationIdx, 'Projects should appear before Education as ordered');
   });
+
+  it('sanitizes malicious numeric settings to prevent LaTeX injection across all builders', () => {
+    const maliciousSettings = {
+      fontSize: '11pt}\\write18{id}%',
+      marginTop: '0.5in}\\input{/etc/passwd}',
+      marginBottom: 'bad\\bad',
+      marginLeft: '0.5;rm -rf',
+      marginRight: '0.5{}',
+      deedySectionSpacing: '8pt}\\bad',
+    };
+
+    const builders = [
+      ['jakes', buildLaTeX],
+      ['awesomecv', buildAwesomeCV],
+      ['deedy', buildDeedyResume],
+      ['harvard', buildHarvardCV],
+    ];
+
+    for (const [template, build] of builders) {
+      const tex = build(fullResume, { ...maliciousSettings, template });
+      assert.doesNotMatch(tex, /\\write18/);
+      assert.doesNotMatch(tex, /\/etc\/passwd/);
+      assert.doesNotMatch(tex, /\\bad/);
+      assert.doesNotMatch(tex, /rm -rf/);
+    }
+  });
+
+  it('preserves https:// and escapes special LaTeX characters in Awesome-CV \\homepage', () => {
+    const tex = buildAwesomeCV(
+      {
+        header: {
+          name: 'Ada Lovelace',
+          website: 'example.com/cv%20final#top_section&v=1',
+        },
+        sections: [],
+      },
+      { template: 'awesomecv' }
+    );
+    assert.match(tex, /\\homepage\{https:\/\/example\.com\/cv\\%20final\\#top\\_section\\&v=1\}/);
+  });
 });

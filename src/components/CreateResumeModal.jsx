@@ -1,11 +1,10 @@
 import { useState } from 'react';
+import { TEMPLATES } from '../latex/templates.js';
 
-const TEMPLATES = [
-  { value: 'jakes', label: "Jake's Resume" },
-  { value: 'awesomecv', label: 'Awesome-CV' },
-  { value: 'deedy', label: 'Deedy Resume' },
-  { value: 'harvard', label: 'Harvard CV' },
-];
+const TEMPLATE_OPTIONS = Object.values(TEMPLATES).map(({ id, label }) => ({
+  value: id,
+  label,
+}));
 
 export default function CreateResumeModal({ onClose, onCreate, existingCount }) {
   const [name, setName] = useState('');
@@ -52,7 +51,7 @@ export default function CreateResumeModal({ onClose, onCreate, existingCount }) 
           <div className="form-group">
             <label>Template</label>
             <div className="template-options">
-              {TEMPLATES.map(t => (
+              {TEMPLATE_OPTIONS.map(t => (
                 <label key={t.value} className="template-option">
                   <input
                     type="radio"

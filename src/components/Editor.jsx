@@ -3,10 +3,7 @@ import FormPane from './FormPane.jsx';
 import PdfViewer from './PdfViewer.jsx';
 import VersionHistoryDrawer from './VersionHistoryDrawer.jsx';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
-import { buildLaTeX } from '../latex/builder.js';
-import { buildAwesomeCV } from '../latex/awesomecv-builder.js';
-import { buildDeedyResume } from '../latex/deedy-builder.js';
-import { buildHarvardCV } from '../latex/harvard-builder.js';
+import { TEMPLATES, TEMPLATE_LABELS, buildResumeLaTeX } from '../latex/templates.js';
 import { compileLatexInBrowser, prewarmLatexCompiler } from '../latex/wasmCompiler.js';
 import { captureAndSaveThumbnail } from '../utils/thumbnailManager.js';
 import {
@@ -18,45 +15,27 @@ import {
   hasContentChanged,
 } from '../utils/versionManager.js';
 
-const TEMPLATES = {
-  jakes: {
-    label: "Jake's Resume",
-    build: buildLaTeX,
-    defaults: { fontSize: '11', marginTop: '0.5', marginBottom: '0.5', marginLeft: '0.5', marginRight: '0.5' },
-  },
-  awesomecv: {
-    label: 'Awesome-CV',
-    build: buildAwesomeCV,
-    defaults: { fontSize: '11' },
-  },
-  deedy: {
-    label: 'Deedy Resume',
-    build: buildDeedyResume,
-    defaults: {
-      fontSize: '10',
-      marginTop: '0.6',
-      marginBottom: '0.6',
-      marginLeft: '0.65',
-      marginRight: '0.65',
-      deedyColumnRatio: '0.34,0.66',
-      deedySectionSpacing: '8',
-    },
-  },
-  harvard: {
-    label: 'Harvard CV',
-    build: buildHarvardCV,
-    defaults: { fontSize: '11', marginTop: '0.6', marginBottom: '0.6', marginLeft: '0.65', marginRight: '0.65' },
-  },
-};
-
-const TEMPLATE_LABELS = Object.fromEntries(
-  Object.entries(TEMPLATES).map(([key, { label }]) => [key, label])
-);
-
 const DEBOUNCE_MS = 1500;
 const AUTO_SAVE_VERSION_MS = 30000;
 
-export default function Editor({ resumeData, setResumeData, settings, setSettings, onBack, theme, toggleTheme, onSave, onRestoreVersion, isSaving, activeResumeId }) {
+export default function Editor({
+  resumeData,
+  setResumeData,
+  settings,
+  setSettings,
+  onBack,
+  theme,
+  toggleTheme,
+  onSave,
+  onAutoSave,
+  onRestoreVersion,
+  onVersionChange,
+  externalSyncTick = 0,
+  isSaving,
+  activeResumeId,
+  onOpenMcp,
+  mcpStatus,
+}) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [status, setStatus] = useState('idle');
   const [errorLog, setErrorLog] = useState('');
@@ -80,6 +59,10 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
   const compileSeqRef = useRef(0);
   const isDragging = useRef(false);
   const saveStateTimer = useRef(null);
+  const thumbnailTimerRef = useRef(null);
+  const autoPersistTimer = useRef(null);
+  const hasInitializedAutoPersist = useRef(false);
+  const prevPersistContextRef = useRef({ resumeId: activeResumeId, externalSyncTick });
   const pdfViewerRef = useRef(null);
 
   const refreshVersions = useCallback(() => {
@@ -100,14 +83,26 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
   // Load version history when active resume changes
   useEffect(() => {
     hasInitializedAutoVersion.current = false;
+    clearTimeout(thumbnailTimerRef.current);
+    thumbnailTimerRef.current = null;
     refreshVersions();
   }, [activeResumeId, refreshVersions]);
+
+  // Refresh versions when WebMCP or Bridge updates storage externally
+  useEffect(() => {
+    if (externalSyncTick > 0) {
+      refreshVersions();
+    }
+  }, [externalSyncTick, refreshVersions]);
 
   // Pre-warm the in-browser WASM TeX compiler on editor mount
   useEffect(() => {
     prewarmLatexCompiler();
     return () => {
       compileSeqRef.current += 1;
+      clearTimeout(thumbnailTimerRef.current);
+      thumbnailTimerRef.current = null;
+      clearTimeout(autoPersistTimer.current);
       if (prevPdfUrl.current) {
         URL.revokeObjectURL(prevPdfUrl.current);
         prevPdfUrl.current = null;
@@ -121,7 +116,7 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
     setStatus('compiling');
     setErrorLog('');
     try {
-      const source = (TEMPLATES[cfg.template] || TEMPLATES.jakes).build(data, cfg);
+      const source = buildResumeLaTeX(data, cfg);
       const { blob } = await compileLatexInBrowser(source);
       if (seq !== compileSeqRef.current) return;
       const url = URL.createObjectURL(blob);
@@ -133,8 +128,10 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
       // Capture thumbnail after successful compilation
       if (activeResumeId) {
         // Use a small delay to ensure the PDF is rendered in the viewer
-        setTimeout(() => {
-          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.3).catch(err => {
+        clearTimeout(thumbnailTimerRef.current);
+        thumbnailTimerRef.current = setTimeout(() => {
+          thumbnailTimerRef.current = null;
+          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.4).catch(err => {
             console.error('Failed to capture thumbnail:', err);
           });
         }, 100);
@@ -154,6 +151,29 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
     return () => clearTimeout(debounceTimer.current);
   }, [resumeData, settings, autoCompile, compile]);
 
+  // ── Auto-save edited content & settings to localStorage ─────────────────
+  useEffect(() => {
+    if (!activeResumeId || typeof onAutoSave !== 'function') return undefined;
+    const prev = prevPersistContextRef.current;
+    if (
+      !hasInitializedAutoPersist.current ||
+      prev.resumeId !== activeResumeId ||
+      prev.externalSyncTick !== externalSyncTick
+    ) {
+      hasInitializedAutoPersist.current = true;
+      prevPersistContextRef.current = { resumeId: activeResumeId, externalSyncTick };
+      clearTimeout(autoPersistTimer.current);
+      return undefined;
+    }
+
+    clearTimeout(autoPersistTimer.current);
+    autoPersistTimer.current = setTimeout(() => {
+      autoPersistTimer.current = null;
+      onAutoSave(activeResumeId, resumeData, settings);
+    }, 800);
+    return () => clearTimeout(autoPersistTimer.current);
+  }, [activeResumeId, resumeData, settings, externalSyncTick, onAutoSave]);
+
   // ── Auto-save version snapshots ────────────────────────────────────────────
   useEffect(() => {
     if (!activeResumeId) return;
@@ -166,15 +186,15 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
       if (hasContentChanged(activeResumeId, resumeData, settings)) {
         saveVersion(activeResumeId, resumeData, settings, '', false);
         refreshVersions();
+        onVersionChange?.();
       }
     }, AUTO_SAVE_VERSION_MS);
     return () => clearTimeout(autoVersionTimer.current);
-  }, [activeResumeId, resumeData, settings, refreshVersions]);
+  }, [activeResumeId, resumeData, settings, refreshVersions, onVersionChange]);
 
   // ── Download .tex ──────────────────────────────────────────────────────────
   const downloadTex = () => {
-    const build = (TEMPLATES[settings.template] || TEMPLATES.jakes).build;
-    const blob = new Blob([build(resumeData, settings)], { type: 'text/plain' });
+    const blob = new Blob([buildResumeLaTeX(resumeData, settings)], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: 'resume.tex' });
     a.click();
@@ -282,6 +302,7 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
       const saved = saveVersion(activeResumeId, resumeData, settings, label, true);
       refreshVersions();
       if (saved) {
+        onVersionChange?.();
         showHistoryFeedback(`Saved checkpoint "${saved.label}"`);
       } else {
         showHistoryFeedback('Could not save checkpoint (storage may be full)');
@@ -321,12 +342,14 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
     if (!activeResumeId) return;
     renameVersion(activeResumeId, versionId, newLabel);
     refreshVersions();
+    onVersionChange?.();
   };
 
   const handleDeleteVersion = (versionId) => {
     if (!activeResumeId) return;
     deleteVersion(activeResumeId, versionId);
     refreshVersions();
+    onVersionChange?.();
   };
 
   // Cleanup timers on unmount
@@ -465,6 +488,23 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
                 </svg>
                 Full Screen
               </button>
+
+              {onOpenMcp && (
+                <button
+                  type="button"
+                  className={`btn btn-secondary mcp-trigger-btn ${mcpStatus?.connected ? 'is-connected' : ''}`}
+                  onClick={onOpenMcp}
+                  title={mcpStatus?.label || 'MCP & WebMCP Control'}
+                >
+                  {mcpStatus?.badgeState && mcpStatus.badgeState !== 'idle' && (
+                    <span
+                      className={`mcp-trigger-dot mcp-trigger-dot--${mcpStatus.badgeState}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>MCP</span>
+                </button>
+              )}
             </>
           )}
 
@@ -620,6 +660,32 @@ export default function Editor({ resumeData, setResumeData, settings, setSetting
               </svg>
               <span className="mobile-drawer-item-label">Export PDF</span>
             </button>
+
+            {onOpenMcp && (
+              <>
+                <div className="mobile-drawer-section-label">Integrations</div>
+                <button
+                  type="button"
+                  className="mobile-drawer-item"
+                  onClick={() => { setDrawerOpen(false); onOpenMcp(); }}
+                >
+                  {mcpStatus?.badgeState && mcpStatus.badgeState !== 'idle' ? (
+                    <span
+                      className={`mcp-trigger-dot mcp-trigger-dot--${mcpStatus.badgeState}`}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="3" y="3" width="18" height="18" />
+                      <path d="M9 9h6v6H9z" />
+                    </svg>
+                  )}
+                  <span className="mobile-drawer-item-label">
+                    {mcpStatus?.connected ? 'MCP Control (Connected)' : 'MCP Control'}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </>
       )}

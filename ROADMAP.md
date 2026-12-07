@@ -7,12 +7,13 @@ This roadmap tracks what is already built and outlines planned milestones ground
 
 ## Current State (Shipped)
 
-- **Multi-resume dashboard** — create, search, pin, duplicate, rename, archive, tag/filter, and delete résumés stored in `localStorage` (`frontend/src/utils/storageManager.js`, `Dashboard.jsx`).
+- **Multi-resume dashboard** — create, search, pin, duplicate, rename, archive, tag/filter, and delete résumés stored in `localStorage` (`src/utils/storageManager.js`, `Dashboard.jsx`).
 - **JSON backup & restore** — export and import résumé JSON files (`ImportResumeModal.jsx`, `storageManager.js`).
 - **Form-based LaTeX editor** — structured editing for Header, Education, Experience, Projects, Technical Skills, and Awards / Certifications with drag-and-drop section reordering via `@dnd-kit` (`FormPane.jsx`).
 - **Three -> Four LaTeX templates** — live switching between Jake's Resume (`builder.js`), Awesome-CV (`awesomecv-builder.js`), Deedy Resume (`deedy-builder.js`), and Harvard CV (`harvard-builder.js`).
 - **In-browser LaTeX compilation & live PDF preview** — debounced auto-compile via `@siglum/engine` (TeX Live WebAssembly in a Web Worker), zoomable PDF viewer with fullscreen mode (`PdfViewer.jsx`, `Editor.jsx`), and `.tex` / `.pdf` export.
 - **Version history & checkpoints** — auto-saves, labeled manual checkpoints, filtering, inline rename, delete, and safe restore via a slide-over drawer (`src/utils/versionManager.js`, `VersionHistoryDrawer.jsx`, `Editor.jsx`).
+- **MCP `2026-07-28` & WebMCP control interface** — shared pure domain core (`src/data/resumeOperations.js`, `src/latex/templates.js`), local Node.js MCP server (`mcp/server.js`, `mcp/stdio.js`, `mcp/http.js`, `mcp/store.js`, `mcp/skills/` exposing 14 `ressie_*` tools, 6 `ressie://*` resources, 3 prompts, and 2 SEP-2640 skills), browser-native WebMCP via `document.modelContext.registerTool` (`src/mcp/webMcp.js`), and opt-in localhost live bridge (`src/mcp/bridgeClient.js`, `McpControlModal.jsx`).
 - **Static GitHub Pages deployment** — pure static Vite build deployed via `.github/workflows/deploy.yml` with zero backend.
 
 ---
@@ -65,10 +66,9 @@ This roadmap tracks what is already built and outlines planned milestones ground
 ## Technical Debt, Testing & Documentation
 
 - **Automated Testing**
-  - Add unit tests for LaTeX escaping and all template builders (`frontend/src/latex/*.js`) and `storageManager.js` / `versionManager.js` (e.g., via Vitest).
-  - Add browser/Playwright smoke tests for in-browser WASM compilation across all templates.
+  - Unit tests cover LaTeX escaping/builders (`src/latex/builders.test.js`), shared domain operations (`src/data/resumeOperations.test.js`), `storageManager.js`, and `versionManager.js` via `node --test`; expand coverage with browser/Playwright smoke tests for in-browser WASM compilation across all templates.
 - **Documentation Sync**
-  - Keep `README.md` and `DESIGN.md` aligned with the current `frontend/src/styles/` tokens and in-browser WASM compiler.
+  - Keep `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, and `DESIGN.md` aligned with `src/styles/` tokens, the in-browser WASM compiler, and the MCP `2026-07-28` / WebMCP interfaces.
 - **Dependency Hygiene**
   - Align `@vitejs/plugin-react` and `vite` versions so `npm ci` runs without `--legacy-peer-deps`, and address open Dependabot PRs.
 - **WASM Compile Caching & Cancellation**

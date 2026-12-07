@@ -13,20 +13,18 @@ import {
   loadResumesList,
   exportFullBackup,
 } from '../utils/storageManager.js';
-import { buildLaTeX } from '../latex/builder.js';
-import { buildAwesomeCV } from '../latex/awesomecv-builder.js';
-import { buildDeedyResume } from '../latex/deedy-builder.js';
-import { buildHarvardCV } from '../latex/harvard-builder.js';
+import { TEMPLATES, TEMPLATE_LABELS, buildResumeLaTeX } from '../latex/templates.js';
 import { compileLatexInBrowser } from '../latex/wasmCompiler.js';
 
-const TEMPLATE_BUILDERS = {
-  jakes: buildLaTeX,
-  awesomecv: buildAwesomeCV,
-  deedy: buildDeedyResume,
-  harvard: buildHarvardCV,
-};
-
-export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme, toggleTheme }) {
+export default function Dashboard({
+  resumesList,
+  onSelectResume,
+  onUpdate,
+  theme,
+  toggleTheme,
+  onOpenMcp,
+  mcpStatus,
+}) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('lastEdited');
@@ -119,10 +117,9 @@ export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme
     }
 
     const { data, settings } = resume;
-    const build = TEMPLATE_BUILDERS[settings?.template] || buildLaTeX;
 
     try {
-      const source = build(data, settings || {});
+      const source = buildResumeLaTeX(data, settings || {});
       const { blob } = await compileLatexInBrowser(source);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -251,6 +248,22 @@ export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme
         </div>
 
         <div className="toolbar-group toolbar-group--right">
+          {onOpenMcp && (
+            <button
+              type="button"
+              className={`btn btn-secondary mcp-trigger-btn ${mcpStatus?.connected ? 'is-connected' : ''}`}
+              onClick={onOpenMcp}
+              title={mcpStatus?.label || 'MCP & WebMCP Control'}
+            >
+              {mcpStatus?.badgeState && mcpStatus.badgeState !== 'idle' && (
+                <span
+                  className={`mcp-trigger-dot mcp-trigger-dot--${mcpStatus.badgeState}`}
+                  aria-hidden="true"
+                />
+              )}
+              <span>MCP</span>
+            </button>
+          )}
           <button className="theme-toggle theme-toggle--inline" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
             {theme === 'dark' ? (
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -437,7 +450,6 @@ export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme
                           </svg>
                         </button>
                         <QuickActionsMenu
-                          resumeId={resume.id}
                           resume={resume}
                           isOpen={menuOpenId === resume.id}
                           onClose={() => setMenuOpenId(null)}
@@ -447,7 +459,12 @@ export default function Dashboard({ resumesList, onSelectResume, onUpdate, theme
                     </div>
 
                     <div className="card-meta">
-                      <span className="badge">{resume.template}</span>
+                      <span
+                        className="badge"
+                        title={TEMPLATE_LABELS[resume.template] || TEMPLATES[resume.template]?.label || resume.template}
+                      >
+                        {resume.template}
+                      </span>
                       <span className="date">{new Date(resume.lastEditedAt).toLocaleDateString()}</span>
                     </div>
 

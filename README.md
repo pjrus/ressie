@@ -1,6 +1,6 @@
 # ressie
 
-A local-first web app for building and editing LaTeX resumes through a structured form interface — no LaTeX knowledge required. Includes an in-browser WebAssembly LaTeX compiler with a live PDF preview that recompiles as you type, supporting four templates: **Jake's Resume**, **Awesome-CV**, **Deedy Resume**, and **Harvard CV**.
+A local-first web app for building and editing LaTeX resumes through a structured form interface — no LaTeX knowledge required. Includes an in-browser WebAssembly LaTeX compiler with a live PDF preview that recompiles as you type, supporting four templates (**Jake's Resume**, **Awesome-CV**, **Deedy Resume**, and **Harvard CV**), plus a local **MCP `2026-07-28`** server and browser-native **WebMCP** interface for AI-assisted authoring and job tailoring.
 
 ## Privacy-First by Design
 
@@ -8,7 +8,8 @@ This is a privacy-oriented, local-first app.
 
 - Resume content is edited and stored locally in your browser (`localStorage`).
 - LaTeX compilation runs client-side in your browser via WebAssembly (`@siglum/engine`).
-- No backend server or account is required.
+- The static production web build requires no backend server or account.
+- The local MCP live bridge is **disabled by default** and connects to `127.0.0.1:3333` only when you explicitly opt in via the MCP Control modal.
 - No sign-in or third-party tracking is built into the app.
 
 ---
@@ -22,11 +23,13 @@ This is a privacy-oriented, local-first app.
 - **Template switcher** — choose between Jake's Resume, Awesome-CV, Deedy Resume, and Harvard CV
 - **Live PDF preview** — auto-compiles in-browser 1.5 s after you stop typing; side-by-side with the editor
 - **Full screen PDF viewer** — expand the PDF preview to fill the entire screen for distraction-free review; exit with Esc or the close button
+- **Version history & checkpoints** — periodic auto-saves, labeled manual checkpoints, filtering, inline rename, and safe restore via a slide-over drawer
 - **Drag-and-drop sections** — reorder Education, Experience, Projects, Skills, and Certifications with a grab handle
 - **Add / remove sections & entries** — add any section type, remove individual entries, or delete entire sections
 - **Editable section titles** — rename any section inline
 - **Bullet point editor** — add, edit, and remove bullet points per experience or project entry
 - **Save / Export** — download the generated `.tex` source or compiled `.pdf` at any time
+- **MCP `2026-07-28` & WebMCP control interface** — manage resumes, edit sections/bullets, create checkpoints, and generate LaTeX from Claude Desktop, Claude Code, Cursor, MCP Inspector, or WebMCP-capable browsers
 - **Light & dark mode** — pure white (light) and true black (dark) with a dark purple accent, respects system preference, persists across sessions
 
 ---
@@ -35,16 +38,18 @@ This is a privacy-oriented, local-first app.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, `@dnd-kit`, `react-pdf`, `html2canvas` |
+| Frontend | React 18, Vite, `@dnd-kit`, `react-pdf` |
 | LaTeX engine | `@siglum/engine` (TeX Live WebAssembly in a Web Worker) |
 | Templates | [Jake's Resume](https://github.com/jakegut/resume), [Awesome-CV](https://github.com/posquit0/Awesome-CV), Deedy Resume, Harvard CV |
+| MCP Control Interface | `@modelcontextprotocol/server` v2.4.0, `@modelcontextprotocol/node` v2.1.2, `@modelcontextprotocol/client` v2.4.0, `zod/v4`, W3C WebMCP (`document.modelContext`) |
+| Testing | Node.js built-in test runner (`node --test`) |
 | Deployment | Static build via GitHub Actions → GitHub Pages |
 
 ---
 
 ## Prerequisites
 
-- **Node.js** ≥ 18
+- **Node.js** ≥ 18 (Node 20+ recommended)
 
 ---
 
@@ -70,12 +75,82 @@ npm run dev
 http://localhost:5173
 ```
 
-### Build for production
+### Available Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start Vite dev server on `http://localhost:5173` |
+| `npm run build` | Build static SPA bundle into `dist/` |
+| `npm run preview` | Preview the production `dist/` bundle locally |
+| `npm test` | Run all `node --test` unit and integration tests |
+| `npm run mcp:stdio` | Start the local MCP `2026-07-28` server over stdio |
+| `npm run mcp:http` | Start the local MCP Streamable HTTP + bridge server on `http://127.0.0.1:3333` |
+| `npm run mcp:inspect` | Launch `@modelcontextprotocol/inspector` against `mcp/stdio.js` |
+
+---
+
+## MCP Control Interface (2026-07-28 & WebMCP)
+
+Ressie implements the **Model Context Protocol (`2026-07-28`)** via TypeScript SDK v2 and browser-native **WebMCP** (`document.modelContext`) so AI assistants can inspect and edit résumés safely.
+
+### Exposed MCP Capabilities
+
+- **14 Tools (`ressie_*`)**: `ressie_list_resumes`, `ressie_get_resume`, `ressie_create_resume`, `ressie_update_resume_meta`, `ressie_update_header`, `ressie_update_settings`, `ressie_manage_section`, `ressie_manage_entry`, `ressie_replace_resume_content`, `ressie_duplicate_resume`, `ressie_delete_resume`, `ressie_manage_versions`, `ressie_generate_latex`, `ressie_import_export`
+- **6 Resources**: `ressie://schema`, `ressie://templates`, `ressie://resumes`, `ressie://resumes/{id}`, `ressie://resumes/{id}/latex`, `ressie://resumes/{id}/versions`
+- **3 Prompts**: `convert-cv-to-ressie`, `tailor-resume-to-job`, `review-resume-ats`
+- **2 Skills over MCP (`io.modelcontextprotocol/skills`, SEP-2640)**: `ressie-resume-authoring` and `ressie-job-tailoring` in `mcp/skills/`
+
+### 1. Local Stdio Server (Claude Desktop, Claude Code, Cursor)
+
+Run directly or configure your MCP host to launch `mcp/stdio.js` (persists to `~/.ressie/resumes.json` by default; override via `--store <path>` or `RESSIE_MCP_STORE`):
+
+```json
+{
+  "mcpServers": {
+    "ressie": {
+      "command": "node",
+      "args": ["/absolute/path/to/ressie/mcp/stdio.js"]
+    }
+  }
+}
+```
+
+Diagnostics are written exclusively to `stderr` so `stdout` remains a clean JSON-RPC channel.
+
+### 2. Local Streamable HTTP (`127.0.0.1:3333/mcp`)
 
 ```bash
-npm run build
-npm run preview
+npm run mcp:http
 ```
+
+- Binds strictly to loopback `127.0.0.1` (default port `3333`) with `localhostHostValidation()` and `localhostOriginValidation()` DNS-rebinding guards and loopback-only CORS.
+- Exposes stateless `2026-07-28` Streamable HTTP at `POST /mcp` (including `subscriptions/listen`), health status at `GET /health`, and opt-in browser bridge endpoints at `GET|PUT /bridge/state` and `GET /bridge/events`.
+
+### 3. Skills over MCP
+
+The server loads `mcp/skills/ressie-resume-authoring` and `mcp/skills/ressie-job-tailoring` via `loadSkills` (`@modelcontextprotocol/server/ext/skills/node`), advertising `io.modelcontextprotocol/skills` in `server/discover` and serving verified `SKILL.md` guides over `skills/list`, `skills/get`, and `resources/read`.
+
+### 4. WebMCP In-Browser Control
+
+In browsers supporting the W3C Web Machine Learning CG `document.modelContext` API, `src/mcp/webMcp.js` automatically registers **10 `ressie_*` tools** via `document.modelContext.registerTool(toolDef, { signal })` with `AbortController` cleanup — allowing in-browser AI assistants to read and update the active UI and `localStorage` directly without running Node.js.
+
+### 5. Opt-In Live Bridge
+
+To keep browser state synchronized with external MCP clients (e.g., Claude Desktop or Cursor editing while you watch the live WASM PDF preview update):
+
+1. Start `npm run mcp:http`.
+2. Open **MCP Control** (`McpControlModal.jsx`) in Ressie's Dashboard or Editor toolbar.
+3. Open the **Local Bridge** tab and click **Connect** (disabled by default; stored in `ressie:mcpBridgeConfig`).
+
+Browser edits push to `PUT /bridge/state` and external MCP edits stream back over `GET /bridge/events` SSE.
+
+### 6. MCP Inspector
+
+```bash
+npm run mcp:inspect
+```
+
+Opens `@modelcontextprotocol/inspector` wired to `node mcp/stdio.js` so you can test `server/discover`, tools, resources, prompts, and skills interactively.
 
 ---
 
@@ -87,60 +162,101 @@ npm run preview
 4. Work in the **Editor** with side-by-side form and live PDF preview.
 5. Change template from the **Resume Editor** section header when needed.
 6. Auto-compile updates the preview after a short debounce, or use **Compile** manually.
-7. Use **Full Screen** in the editor toolbar to review the PDF without distractions; press Esc or click "Exit Full Screen" to return.
-8. Use **Save** to persist changes, then go **Back** to return to the Dashboard.
+7. Open **History** to review auto-saves, save named checkpoints, or restore an earlier snapshot.
+8. Use **Full Screen** in the editor toolbar to review the PDF without distractions; press Esc or click "Exit Full Screen" to return.
+9. Use **Save** to persist changes, then go **Back** to return to the Dashboard.
 
 ---
 
 ## Project Structure
 
-```
+```text
 ressie/
+├── .claude/
+│   └── launch.json                   # Local launch configs (Vite :5173, MCP HTTP :3333)
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml                # GitHub Actions build & GitHub Pages deploy
-├── index.html                        # App entry HTML & theme-color metadata
-├── package.json                      # Dependencies & Vite scripts (dev, build, preview)
+│       └── deploy.yml                # GitHub Actions: test, build & GitHub Pages deploy
+├── index.html                        # App entry HTML & fonts/theme-color metadata
+├── package.json                      # Dependencies & scripts (dev, build, test, mcp:*)
 ├── vite.config.js                    # Vite config (GitHub Pages base path & blake3 shim)
+├── AGENTS.md                         # Coding agent instructions, MCP conventions & anti-patterns
+├── ARCHITECTURE.md                   # System topology, data schemas, compile pipeline & security
 ├── DESIGN.md                         # Design system tokens & rules
 ├── ROADMAP.md                        # Product & engineering roadmap
+├── docs/
+│   ├── mcp-integration-plan.md       # MCP 2026-07-28 & WebMCP implementation plan
+│   ├── version-history-ui-plan.md    # Version history UI implementation plan
+│   └── mcp-guides/                   # Official MCP 2026-07-28, TS SDK v2 & WebMCP reference guides
+├── mcp/                              # Local Node.js MCP 2026-07-28 server (not bundled in dist/)
+│   ├── store.js                      # File-backed multi-resume store (~/.ressie/resumes.json)
+│   ├── server.js                     # McpServer factory (14 tools, 6 resources, 3 prompts, skills)
+│   ├── stdio.js                      # Stdio transport entry (serveStdio)
+│   ├── http.js                       # Loopback Streamable HTTP + bridge server (127.0.0.1:3333)
+│   └── skills/
+│       ├── ressie-resume-authoring/  # Authoring workflow skill (SKILL.md)
+│       └── ressie-job-tailoring/     # Tailoring & ATS review skill (SKILL.md)
 └── src/
     ├── main.jsx                      # React entry point
-    ├── App.jsx                       # Root app flow: dashboard, editor navigation, state
+    ├── App.jsx                       # Root app flow: dashboard, editor navigation, MCP/WebMCP wiring
     ├── App.css                       # Stylesheet entry importing src/styles/*
     ├── data/
-    │   └── defaultData.js            # Initial resume data model, settings & uid helper
+    │   ├── defaultData.js            # Initial resume data model, settings & uid helper
+    │   ├── resumeOperations.js       # Shared pure validation, normalization & immutable CRUD
+    │   └── resumeOperations.test.js  # Unit tests for templates & resumeOperations
     ├── hooks/
     │   └── useMediaQuery.js          # Responsive breakpoint hook
     ├── latex/
     │   ├── wasmCompiler.js           # In-browser @siglum/engine WASM compiler queue
     │   ├── blake3-shim.js            # Pure-JS hash shim for Vite bundling
     │   ├── awesome-cv.cls            # Bundled Awesome-CV class file for WASM MEMFS
+    │   ├── templates.js              # Canonical template registry & buildResumeLaTeX dispatcher
     │   ├── builder.js                # Data model → Jake's Resume LaTeX source
     │   ├── awesomecv-builder.js      # Data model → Awesome-CV LaTeX source
     │   ├── deedy-builder.js          # Data model → Deedy Resume LaTeX source
     │   ├── harvard-builder.js        # Data model → Harvard CV LaTeX source
+    │   ├── builders.test.js          # Unit tests for escaping & all 4 LaTeX builders
     │   └── utils.js                  # Shared LaTeX escaping, URL & date range helpers
+    ├── mcp/
+    │   ├── toolCatalog.js            # Shared 14-tool MCP catalog metadata (server + modal UI)
+    │   ├── webMcp.js                 # Browser WebMCP tool registration (document.modelContext)
+    │   ├── webMcp.test.js            # Unit tests for WebMCP tools & AbortSignal cleanup
+    │   ├── bridgeClient.js           # Opt-in localhost live bridge client
+    │   └── bridgeClient.test.js      # Unit tests for bridge URL validation, sync & SSE
     ├── styles/
     │   ├── variables.css             # Theme tokens (light/dark, accent, typography)
     │   ├── base.css                  # Reset, typography rules, toolbar, buttons
     │   ├── dashboard.css             # Dashboard cards, tags, filters, modals
-    │   ├── editor.css                # Split layout, form fields, PDF viewer
+    │   ├── editor.css                # Split layout, form fields, PDF viewer, history drawer
+    │   ├── mcp.css                   # MCP Control modal styling
     │   └── responsive.css            # Mobile sheet & drawer adjustments
     ├── utils/
     │   ├── storageManager.js         # localStorage persistence, JSON import/export & backups
-    │   ├── thumbnailManager.js       # Resume card thumbnail capture via html2canvas
-    │   └── versionManager.js         # Version snapshot helpers
+    │   ├── storageManager.test.js    # Unit tests for storageManager
+    │   ├── thumbnailManager.js       # Resume card thumbnail capture via native <canvas>
+    │   ├── versionManager.js         # Version snapshot helpers
+    │   └── versionManager.test.js    # Unit tests for versionManager
     └── components/
         ├── Dashboard.jsx             # Resume list, search, tag filter, backup & quick actions
         ├── Editor.jsx                # Form + live PDF preview workspace & fullscreen overlay
         ├── FormPane.jsx              # Section editors & drag-and-drop reordering
         ├── PdfViewer.jsx             # PDF preview with zoom controls
+        ├── VersionHistoryDrawer.jsx  # Version checkpoints & restore drawer
+        ├── McpControlModal.jsx       # WebMCP status, opt-in live bridge & MCP client snippets
         ├── CreateResumeModal.jsx     # New resume dialog
         ├── ImportResumeModal.jsx     # JSON resume import dialog
         ├── HelpModal.jsx             # JSON schema & AI conversion prompts
         └── QuickActionsMenu.jsx      # Card actions (rename, duplicate, archive, etc.)
 ```
+
+---
+
+## Documentation & Reference Guides
+
+- [`AGENTS.md`](AGENTS.md) — Repo conventions, LaTeX/domain purity rules, MCP `2026-07-28` & SDK v2 patterns, and explicit anti-patterns.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — End-to-end system diagrams, schemas, `localStorage` keys, compile pipeline, and security boundaries.
+- [`docs/mcp-integration-plan.md`](docs/mcp-integration-plan.md) — Detailed design specification for the MCP `2026-07-28` and WebMCP control interface.
+- [`docs/mcp-guides/`](docs/mcp-guides/README.md) — Local mirror of official MCP `2026-07-28` specification docs, TypeScript SDK v2 guides, and W3C WebMCP reference.
 
 ---
 

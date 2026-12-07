@@ -114,4 +114,33 @@ describe('storageManager', () => {
     assert.equal(id, null);
     assert.equal(loadResumesList().length, 0);
   });
+
+  it('rejects backup payloads containing malformed nested resumes', () => {
+    const badMissingFields = validateResumeJSON(
+      {
+        version: '1.0',
+        exportedAt: '2026-01-01',
+        resumes: [{ metadata: { id: 'r1', name: 'Broken', template: 'jakes' } }],
+      },
+      'backup'
+    );
+    assert.equal(badMissingFields.isValid, false);
+    assert.ok(badMissingFields.errors.length > 0);
+
+    const badTemplate = validateResumeJSON(
+      {
+        version: '1.0',
+        exportedAt: '2026-01-01',
+        resumes: [
+          {
+            metadata: { id: 'r1', name: 'Bad Tpl', template: 'unknown-tpl' },
+            data: { header: {}, sections: [] },
+            settings: { template: 'unknown-tpl' },
+          },
+        ],
+      },
+      'backup'
+    );
+    assert.equal(badTemplate.isValid, false);
+  });
 });

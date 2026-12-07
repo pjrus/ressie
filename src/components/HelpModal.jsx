@@ -133,7 +133,7 @@ Rules:
 - Preserve all existing fields and IDs unless I ask to change them
 - Keep the same schema structure (metadata, data, settings)
 - For new entries, generate short unique "id" strings
-- For "dateRange": { "start": "Mon YYYY", "end": "Mon YYYY", "present": true/false }
+- For "dateRange": { "startMonth": "Mon", "startYear": "YYYY", "endMonth": "Mon", "endYear": "YYYY", "present": true/false }
 
 My current JSON:
 [PASTE YOUR CURRENT JSON HERE]

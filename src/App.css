@@ -2,4 +2,5 @@
 @import './styles/base.css';
 @import './styles/editor.css';
 @import './styles/dashboard.css';
+@import './styles/mcp.css';
 @import './styles/responsive.css';

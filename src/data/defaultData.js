@@ -7,7 +7,6 @@ export const defaultSettings = {
   marginBottom:  '',
   marginLeft:    '',
   marginRight:   '',
-  deedyColumnRatio: '',
   deedySectionSpacing: '',
 };
 
