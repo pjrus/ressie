@@ -293,4 +293,60 @@ describe('RessieStore', () => {
       StoreValidationError
     );
   });
+
+  it('creates a "Before restore" safety checkpoint when restoring a differing checkpoint', async () => {
+    const store = new RessieStore({ filePath: null });
+    const created = await store.createResume({
+      name: 'Safety Restore Test',
+      template: 'jakes',
+      data: { header: { name: 'V1 Author' }, sections: [] },
+    });
+    const id = created.metadata.id;
+    const cp = await store.saveCheckpoint(id, 'V1 Checkpoint', true);
+    await store.updateHeader(id, { name: 'V2 Unsaved Edits' });
+
+    await store.restoreCheckpoint(id, cp.versionId);
+    assert.equal(store.getResume(id).data.header.name, 'V1 Author');
+    const versions = store.listVersions(id);
+    const safety = versions.find((v) => v.label === 'Before restore' && v.isManual === false);
+    assert.ok(safety);
+    assert.equal(safety.data.header.name, 'V2 Unsaved Edits');
+  });
+
+  it('reloads external disk writes across two stores sharing a file and reports store.size', async () => {
+    await withTempDir(async (dir) => {
+      const filePath = path.join(dir, 'shared-resumes.json');
+      const storeA = new RessieStore({ filePath });
+      const storeB = new RessieStore({ filePath });
+      await storeA.load();
+      await storeB.load();
+      assert.equal(storeA.size, 0);
+      assert.equal(storeB.size, 0);
+
+      // storeA creates resume 1
+      const r1 = await storeA.createResume({ name: 'From Store A', template: 'jakes' });
+      assert.equal(storeA.size, 1);
+
+      // storeB refreshes from disk and mutates -> does not clobber r1
+      const refreshedEvents = [];
+      const unsub = storeB.subscribe((ev) => refreshedEvents.push(ev.kind));
+      const changed = await storeB.refreshFromDisk({ emitIfChanged: true });
+      unsub();
+      assert.equal(changed.changed, true);
+      assert.ok(refreshedEvents.includes('external_change'));
+      assert.equal(storeB.size, 1);
+      assert.equal(storeB.getResume(r1.metadata.id).metadata.name, 'From Store A');
+
+      // Concurrent/sequential write on storeB while storeA writes next -> neither lost
+      const r2 = await storeB.createResume({ name: 'From Store B', template: 'harvard' });
+      const r3 = await storeA.createResume({ name: 'Second From A', template: 'deedy' });
+      assert.equal(storeA.size, 3);
+      assert.ok(storeA.getResume(r2.metadata.id));
+
+      await storeB.refreshFromDisk();
+      assert.equal(storeB.size, 3);
+      assert.ok(storeB.getResume(r1.metadata.id));
+      assert.ok(storeB.getResume(r3.metadata.id));
+    });
+  });
 });

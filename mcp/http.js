@@ -18,6 +18,7 @@ const DEFAULT_SKILLS_DIR = path.join(__dirname, 'skills');
 const MAX_BRIDGE_BODY_BYTES = 4 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const SSE_KEEPALIVE_MS = 15_000;
+const DISK_POLL_INTERVAL_MS = 1500;
 
 function isLoopbackHost(host) {
   return LOOPBACK_HOSTS.has(String(host || '').toLowerCase());
@@ -42,9 +43,9 @@ function applyLoopbackCors(req, res) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID'
+      'Content-Type, Accept, Authorization, Mcp-Protocol-Version, Mcp-Method, Mcp-Name'
     );
-    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, Mcp-Protocol-Version');
+    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Protocol-Version');
   }
 }
 
@@ -91,7 +92,6 @@ async function readJsonBody(req, maxBytes = MAX_BRIDGE_BODY_BYTES) {
 export function parseHttpArgs(argv = process.argv.slice(2), env = process.env) {
   let port = Number(env.RESSIE_MCP_PORT || env.PORT || 3333);
   let host = env.RESSIE_MCP_HOST || '127.0.0.1';
-  let allowNonLoopback = false;
   let legacyReject = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -104,8 +104,6 @@ export function parseHttpArgs(argv = process.argv.slice(2), env = process.env) {
       host = argv[++i];
     } else if (arg.startsWith('--host=')) {
       host = arg.slice('--host='.length);
-    } else if (arg === '--allow-non-loopback') {
-      allowNonLoopback = true;
     } else if (arg === '--legacy-reject') {
       legacyReject = true;
     }
@@ -119,7 +117,6 @@ export function parseHttpArgs(argv = process.argv.slice(2), env = process.env) {
   return {
     port,
     host,
-    allowNonLoopback,
     legacy: legacyReject ? 'reject' : 'stateless',
     storePath,
   };
@@ -131,13 +128,13 @@ export async function createRessieHttpServer({
   host = '127.0.0.1',
   port = 3333,
   legacy = 'stateless',
-  allowNonLoopback = false,
   storePath,
   skillsDir = DEFAULT_SKILLS_DIR,
+  diskPollIntervalMs = DISK_POLL_INTERVAL_MS,
 } = {}) {
-  if (!allowNonLoopback && !isLoopbackHost(host)) {
+  if (!isLoopbackHost(host)) {
     throw new Error(
-      `Refusing to bind non-loopback host "${host}". Use a loopback address (127.0.0.1, localhost, ::1) or pass allowNonLoopback: true.`
+      `Refusing to bind non-loopback host "${host}". Use a loopback address (127.0.0.1, localhost, or ::1).`
     );
   }
 
@@ -190,6 +187,16 @@ export async function createRessieHttpServer({
     }
   });
 
+  let diskPollTimer;
+  if (store.filePath && diskPollIntervalMs > 0) {
+    diskPollTimer = setInterval(() => {
+      store.refreshFromDisk({ emitIfChanged: true }).catch((err) => {
+        console.error('[ressie-mcp:http] disk refresh error:', err);
+      });
+    }, diskPollIntervalMs);
+    diskPollTimer.unref?.();
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
       if (!validateHost(req, res)) return;
@@ -222,11 +229,12 @@ export async function createRessieHttpServer({
           sendJson(res, 405, { error: 'Method Not Allowed' });
           return;
         }
+        await store.refreshFromDisk({ emitIfChanged: true });
         sendJson(res, 200, {
           status: 'ok',
           server: 'ressie-mcp',
           specVersion: '2026-07-28',
-          resumeCount: store.listResumes({ filter: 'all' }).length,
+          resumeCount: store.size,
           skillsCount: skills?.entries?.length ?? 0,
           revision: store.revision,
         });
@@ -235,6 +243,7 @@ export async function createRessieHttpServer({
 
       if (pathname === '/bridge/state') {
         if (req.method === 'GET') {
+          await store.refreshFromDisk({ emitIfChanged: true });
           sendJson(res, 200, {
             revision: store.revision,
             ...store.exportBackup(),
@@ -353,6 +362,10 @@ export async function createRessieHttpServer({
   const close = async () => {
     if (closePromise) return closePromise;
     closePromise = (async () => {
+      if (diskPollTimer !== undefined) {
+        clearInterval(diskPollTimer);
+        diskPollTimer = undefined;
+      }
       unsubscribeStore();
       for (const client of [...sseClients]) {
         client.cleanup();

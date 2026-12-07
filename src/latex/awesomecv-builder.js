@@ -1,4 +1,4 @@
-import { esc, hrefUrl, formatDateRange } from './utils.js';
+import { esc, hrefUrl, formatDateRange, sanitizeLatexNumber } from './utils.js';
 
 // Split "First Last Name" → { first: "First", last: "Last Name" }
 function splitName(fullName = '') {
@@ -10,7 +10,7 @@ function splitName(fullName = '') {
 
 // ── Preamble ─────────────────────────────────────────────────────────────────
 function makePreamble(settings = {}) {
-  const fontSize = settings.fontSize || '11';
+  const fontSize = sanitizeLatexNumber(settings.fontSize, '11');
   return `%% Awesome-CV — https://github.com/posquit0/Awesome-CV
 \\documentclass[${fontSize}pt, a4paper]{awesome-cv}
 
@@ -35,7 +35,8 @@ function buildHeader(h) {
     lines.push(`\\linkedin{${esc(handle)}}`);
   }
   if (h?.website) {
-    const url = h.website.replace(/^https?:\/\//i, '');
+    const raw = h.website.trim();
+    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     lines.push(`\\homepage{${esc(url)}}`);
   }
 

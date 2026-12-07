@@ -97,7 +97,7 @@ flowchart TB
 | `src/components/McpControlModal.jsx` | Controls for inspecting WebMCP (`document.modelContext`) status, toggling the opt-in localhost live bridge, triggering manual sync, and copying client configs for Claude Desktop / Claude Code / Cursor. |
 | `src/utils/storageManager.js` | `localStorage` persistence, legacy `texResumeApp:*` key migration, single/backup JSON validation, and import/export. |
 | `src/utils/versionManager.js` | Snapshot CRUD (`saveVersion`, `loadVersions`, `restoreVersion`, `renameVersion`, `deleteVersion`, `hasContentChanged`) capped at 20 versions per résumé. |
-| `src/utils/thumbnailManager.js` | Low-resolution (`0.3` JPEG) card thumbnail capture from `PdfViewer` via `html2canvas`. |
+| `src/utils/thumbnailManager.js` | Low-resolution (`0.4` JPEG) card thumbnail capture from rendered `<canvas>` inside `PdfViewer`. |
 
 ### 2.2 Shared Pure Domain Core (`src/data/`, `src/latex/`)
 
@@ -132,6 +132,8 @@ flowchart LR
     Bridge <-->|"Loopback 127.0.0.1:3333"| HttpSrv["mcp/http.js"]
 ```
 
+- **`src/mcp/toolCatalog.js`**:
+  - Single source of truth for the **14** local MCP `2026-07-28` tool names, titles, descriptions, and read-only annotations shared between `mcp/server.js` and `src/components/McpControlModal.jsx`.
 - **`src/mcp/webMcp.js`**:
   - Feature-detects `document.modelContext?.registerTool` via `detectWebMcpTarget()` (W3C Web Machine Learning CG WebMCP standard).
   - Registers **10 tools** (`WEBMCP_TOOL_SPECS`: `ressie_list_resumes`, `ressie_get_active_resume`, `ressie_open_resume`, `ressie_create_resume`, `ressie_update_header`, `ressie_manage_section`, `ressie_manage_entry`, `ressie_update_settings`, `ressie_save_checkpoint`, `ressie_generate_latex`) via `registerRessieWebMcpTools()` scoped by an `AbortController` `{ signal }` so React unmounts clean up registrations deterministically without touching other scripts' tools.
@@ -207,7 +209,6 @@ Built on `@modelcontextprotocol/server` v2.4.0, `@modelcontextprotocol/node` v2.
     "marginBottom": "0.5",
     "marginLeft": "0.5",
     "marginRight": "0.5",
-    "deedyColumnRatio": "",
     "deedySectionSpacing": ""
   }
 }
@@ -247,7 +248,7 @@ sequenceDiagram
     Queue-->>Ed: { blob, log }
     Ed->>Ed: Discard stale result if seq != compileSeqRef
     Ed->>View: Blob URL -> react-pdf <Document>
-    Ed->>Ed: Capture 0.3 JPEG thumbnail (html2canvas)
+    Ed->>Ed: Capture 0.4 JPEG thumbnail (<canvas>)
 ```
 
 - **Cold-start caching**: `@siglum/engine` runs in a Web Worker (`@siglum/engine/worker?url`), fetches TeX Live packages lazily (`enableCtan`, `enableLazyFS`, `enableDocCache`), and uses `src/latex/blake3-shim.js` (aliased in `vite.config.js`) for document change hashing.

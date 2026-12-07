@@ -4,24 +4,6 @@ import Dashboard from './components/Dashboard.jsx';
 import McpControlModal from './components/McpControlModal.jsx';
 import { defaultResumeData, defaultSettings } from './data/defaultData.js';
 import {
-  normalizeResumeData,
-  normalizeSettings,
-  patchHeader,
-  addSectionToData,
-  updateSectionInData,
-  removeSectionFromData,
-  reorderSectionsInData,
-  addEntryToSection,
-  updateEntryInSection,
-  removeEntryFromSection,
-  applySettingsPatch,
-} from './data/resumeOperations.js';
-import {
-  VALID_TEMPLATE_IDS,
-  getTemplateDefaults,
-  buildResumeLaTeX,
-} from './latex/templates.js';
-import {
   loadResumesList,
   createResume,
   loadResume,
@@ -31,18 +13,19 @@ import {
   exportFullBackup,
 } from './utils/storageManager.js';
 import { saveVersion, loadVersions } from './utils/versionManager.js';
-import { registerRessieWebMcpTools } from './mcp/webMcp.js';
 import {
-  DEFAULT_BRIDGE_URL,
-  isLoopbackUrl,
+  registerRessieWebMcpTools,
+  createRessieBrowserController,
+} from './mcp/webMcp.js';
+import {
   loadBridgeConfig,
-  saveBridgeConfig,
-  checkBridgeHealth,
-  pullBridgeState,
-  pushBridgeState,
   applyBridgeBackupToLocalStorage,
-  subscribeBridgeEvents,
+  createBridgeSyncController,
 } from './mcp/bridgeClient.js';
+
+function canonicalResumeContentSig(data, settings) {
+  return JSON.stringify({ data: data || null, settings: settings || null });
+}
 
 export default function App() {
   // Navigation
@@ -63,13 +46,16 @@ export default function App() {
     apiSource: null,
     registeredCount: 0,
   });
-  const [bridgeConfig, setBridgeConfig] = useState(() => loadBridgeConfig());
-  const [bridgeStatus, setBridgeStatus] = useState('disconnected'); // 'disconnected' | 'connecting' | 'connected' | 'error'
-  const [bridgeRevision, setBridgeRevision] = useState(null);
-  const [bridgeLastSyncAt, setBridgeLastSyncAt] = useState(null);
-  const [bridgeError, setBridgeError] = useState('');
-  const [bridgeFeedback, setBridgeFeedback] = useState('');
-  const [isBridgeSyncing, setIsBridgeSyncing] = useState(false);
+  const [bridgeState, setBridgeState] = useState(() => ({
+    config: loadBridgeConfig(),
+    status: 'disconnected',
+    revision: null,
+    lastSyncAt: null,
+    error: null,
+    feedback: null,
+    isSyncing: false,
+    connected: false,
+  }));
 
   // Live snapshot ref so WebMCP tools and SSE handlers always read/mutate latest state
   const liveStateRef = useRef({
@@ -87,17 +73,11 @@ export default function App() {
     resumesList,
   };
 
-  // Bridge coordination refs
-  const bridgeConfigRef = useRef(bridgeConfig);
-  bridgeConfigRef.current = bridgeConfig;
-  const bridgeConnectedRef = useRef(false);
-  const bridgeUnsubscribeRef = useRef(null);
-  const connectAttemptIdRef = useRef(0);
-  const pushDebounceTimerRef = useRef(null);
-  const lastSyncedRevisionRef = useRef(0);
-  const pushInFlightRef = useRef(0);
-  const deferredSseRevisionRef = useRef(0);
-  const suppressNextAutoPushRef = useRef(false);
+  // Tracks last synced content signature for the open resume so remote updates
+  // touching only OTHER resumes never clobber unpushed local edits.
+  const lastSyncedActiveSnapshotRef = useRef({ id: null, sig: null });
+  const pendingPushActiveSnapshotRef = useRef(null);
+  const bridgeControllerRef = useRef(null);
 
   // Theme
   // Paper is the default ground; dark mode is the inversion, taken only when
@@ -128,574 +108,212 @@ export default function App() {
     }
   }, []);
 
-  // Apply a pulled bridge backup cleanly into localStorage + React state
-  const applyRemoteBackup = useCallback((pullResult) => {
-    const { backup, revision } = pullResult;
-    suppressNextAutoPushRef.current = true;
-    try {
-      const result = applyBridgeBackupToLocalStorage(backup);
-      lastSyncedRevisionRef.current = Math.max(
-        lastSyncedRevisionRef.current,
-        typeof revision === 'number' ? revision : 0
-      );
-      setBridgeRevision(typeof revision === 'number' ? revision : 0);
-      setBridgeLastSyncAt(Date.now());
+  const flushActiveResumeToStorage = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (cur.view !== 'editor' || !cur.activeResumeId) return false;
+    const stored = loadResume(cur.activeResumeId);
+    const liveSig = canonicalResumeContentSig(cur.resumeData, cur.settings);
+    const storedSig = stored ? canonicalResumeContentSig(stored.data, stored.settings) : null;
+    if (liveSig === storedSig) return false;
 
+    saveResume(cur.activeResumeId, cur.resumeData, cur.settings);
+    const nextList = loadResumesList();
+    liveStateRef.current = { ...liveStateRef.current, resumesList: nextList };
+    setResumesList(nextList);
+    return true;
+  }, []);
+
+  const applyRemoteBackup = useCallback((backupObj) => {
+    const cur = liveStateRef.current;
+    const isEditorOpen = Boolean(cur.view === 'editor' && cur.activeResumeId);
+    const activeId = isEditorOpen ? cur.activeResumeId : null;
+    const incomingActive = activeId
+      ? (backupObj?.resumes || []).find((r) => r?.metadata?.id === activeId) || null
+      : null;
+    const incomingSig = incomingActive
+      ? canonicalResumeContentSig(incomingActive.data, incomingActive.settings)
+      : null;
+    const localLiveSig = activeId
+      ? canonicalResumeContentSig(cur.resumeData, cur.settings)
+      : null;
+    const prevSynced = lastSyncedActiveSnapshotRef.current;
+
+    const result = applyBridgeBackupToLocalStorage(backupObj);
+
+    if (activeId) {
+      if (!incomingActive) {
+        const nextList = loadResumesList();
+        lastSyncedActiveSnapshotRef.current = { id: null, sig: null };
+        liveStateRef.current = {
+          ...cur,
+          view: 'dashboard',
+          activeResumeId: null,
+          resumesList: nextList,
+        };
+        setView('dashboard');
+        setActiveResumeId(null);
+        setLastActiveResumeId(null);
+        setResumesList(nextList);
+        setExternalSyncTick((t) => t + 1);
+        return result;
+      }
+
+      const activeUnchangedRemotely =
+        prevSynced.id === activeId && incomingSig === prevSynced.sig;
+      const localHasUnsavedEdits = localLiveSig !== incomingSig;
+
+      if (activeUnchangedRemotely && localHasUnsavedEdits) {
+        // Restore live local edits to localStorage so updates to other resumes
+        // never clobber the user's active buffer.
+        saveResume(activeId, cur.resumeData, cur.settings);
+        const nextList = loadResumesList();
+        liveStateRef.current = { ...cur, resumesList: nextList };
+        setResumesList(nextList);
+        return result;
+      }
+
+      if (incomingSig === localLiveSig) {
+        lastSyncedActiveSnapshotRef.current = { id: activeId, sig: incomingSig };
+        const nextList = loadResumesList();
+        liveStateRef.current = { ...cur, resumesList: nextList };
+        setResumesList(nextList);
+        return result;
+      }
+
+      const reloaded = loadResume(activeId);
       const nextList = loadResumesList();
-      const cur = liveStateRef.current;
-
-      if (cur.view === 'editor' && cur.activeResumeId) {
-        const stillExists = nextList.some((r) => r.id === cur.activeResumeId);
-        if (stillExists) {
-          const reloaded = loadResume(cur.activeResumeId);
-          if (reloaded) {
-            liveStateRef.current = {
-              ...cur,
-              resumesList: nextList,
-              resumeData: reloaded.data,
-              settings: reloaded.settings,
-            };
-            setResumeData(reloaded.data);
-            setSettings(reloaded.settings);
-          } else {
-            liveStateRef.current = { ...cur, resumesList: nextList };
-          }
-        } else {
-          liveStateRef.current = {
-            ...cur,
-            view: 'dashboard',
-            activeResumeId: null,
-            resumesList: nextList,
-          };
-          setView('dashboard');
-          setActiveResumeId(null);
-          setLastActiveResumeId(null);
-        }
+      if (reloaded) {
+        lastSyncedActiveSnapshotRef.current = {
+          id: activeId,
+          sig: canonicalResumeContentSig(reloaded.data, reloaded.settings),
+        };
+        liveStateRef.current = {
+          ...cur,
+          resumesList: nextList,
+          resumeData: reloaded.data,
+          settings: reloaded.settings,
+        };
+        setResumeData(reloaded.data);
+        setSettings(reloaded.settings);
       } else {
         liveStateRef.current = { ...cur, resumesList: nextList };
       }
-
       setResumesList(nextList);
       setExternalSyncTick((t) => t + 1);
       return result;
-    } finally {
-      suppressNextAutoPushRef.current = false;
     }
+
+    const nextList = loadResumesList();
+    liveStateRef.current = { ...cur, resumesList: nextList };
+    setResumesList(nextList);
+    setExternalSyncTick((t) => t + 1);
+    return result;
   }, []);
 
-  const pushLocalStateToBridge = useCallback(
-    async (urlOverride) => {
-      const targetUrl = urlOverride || bridgeConfigRef.current.url || DEFAULT_BRIDGE_URL;
-      const raw = exportFullBackup();
-      if (!raw) {
-        throw new Error('Failed to export local backup');
-      }
-      const backupObj = JSON.parse(raw);
-
-      pushInFlightRef.current += 1;
-      try {
-        const res = await pushBridgeState(targetUrl, backupObj);
-        const rev = typeof res?.revision === 'number' ? res.revision : lastSyncedRevisionRef.current;
-        // Record returned revision BEFORE SSE triggers a self-pull loop
-        lastSyncedRevisionRef.current = Math.max(lastSyncedRevisionRef.current, rev);
-        setBridgeRevision(rev);
-        setBridgeLastSyncAt(Date.now());
-        return { revision: rev, count: backupObj.resumes.length };
-      } finally {
-        pushInFlightRef.current = Math.max(0, pushInFlightRef.current - 1);
-        if (pushInFlightRef.current === 0) {
-          const pendingRev = deferredSseRevisionRef.current;
-          deferredSseRevisionRef.current = 0;
-          if (
-            pendingRev > lastSyncedRevisionRef.current &&
-            bridgeConnectedRef.current &&
-            bridgeConfigRef.current.autoSync
-          ) {
-            pullBridgeState(targetUrl)
-              .then((pulled) => {
-                if (pulled.revision > lastSyncedRevisionRef.current) {
-                  applyRemoteBackup(pulled);
-                }
-              })
-              .catch((err) => setBridgeError(err.message || 'Bridge sync pull failed'));
-          }
+  if (!bridgeControllerRef.current) {
+    bridgeControllerRef.current = createBridgeSyncController({
+      loadLocalBackup: () => {
+        flushActiveResumeToStorage();
+        const raw = exportFullBackup();
+        const parsed = raw
+          ? JSON.parse(raw)
+          : { version: '1.0', exportedAt: new Date().toISOString(), resumes: [] };
+        const cur = liveStateRef.current;
+        if (cur.view === 'editor' && cur.activeResumeId) {
+          const item = parsed.resumes.find((r) => r?.metadata?.id === cur.activeResumeId);
+          pendingPushActiveSnapshotRef.current = item
+            ? {
+                id: cur.activeResumeId,
+                sig: canonicalResumeContentSig(item.data, item.settings),
+              }
+            : null;
+        } else {
+          pendingPushActiveSnapshotRef.current = null;
         }
-      }
-    },
-    [applyRemoteBackup]
-  );
+        return parsed;
+      },
+      applyLocalBackup: applyRemoteBackup,
+      onStateChange: (next) => {
+        setBridgeState(next);
+        if (
+          !next.isSyncing &&
+          next.status === 'connected' &&
+          !next.error &&
+          pendingPushActiveSnapshotRef.current
+        ) {
+          lastSyncedActiveSnapshotRef.current = pendingPushActiveSnapshotRef.current;
+          pendingPushActiveSnapshotRef.current = null;
+        }
+      },
+    });
+  }
 
   const scheduleBridgeAutoPush = useCallback(() => {
-    if (suppressNextAutoPushRef.current) return;
-    if (!bridgeConnectedRef.current || !bridgeConfigRef.current.autoSync) return;
-    clearTimeout(pushDebounceTimerRef.current);
-    pushDebounceTimerRef.current = setTimeout(() => {
-      if (!bridgeConnectedRef.current || !bridgeConfigRef.current.autoSync) return;
-      pushLocalStateToBridge().catch((err) => {
-        setBridgeError(err.message || 'Auto-sync push to bridge failed');
-      });
-    }, 400);
-  }, [pushLocalStateToBridge]);
-
-  const disconnectBridge = useCallback(({ keepConfig = false } = {}) => {
-    connectAttemptIdRef.current += 1;
-    clearTimeout(pushDebounceTimerRef.current);
-    if (bridgeUnsubscribeRef.current) {
-      bridgeUnsubscribeRef.current();
-      bridgeUnsubscribeRef.current = null;
-    }
-    bridgeConnectedRef.current = false;
-    setBridgeStatus('disconnected');
-    setBridgeError('');
-    if (!keepConfig) {
-      setBridgeFeedback('');
-      const nextCfg = saveBridgeConfig({
-        ...bridgeConfigRef.current,
-        enabled: false,
-      });
-      bridgeConfigRef.current = nextCfg;
-      setBridgeConfig(nextCfg);
-    }
+    bridgeControllerRef.current?.scheduleAutoPush();
   }, []);
-
-  const connectBridge = useCallback(
-    async (urlOverride, configOverride) => {
-      const candidateUrl = (urlOverride || bridgeConfigRef.current.url || DEFAULT_BRIDGE_URL).trim();
-      if (!isLoopbackUrl(candidateUrl)) {
-        setBridgeStatus('error');
-        setBridgeError(
-          'Bridge URL must use http:// with a loopback host (127.0.0.1, localhost, or [::1]).'
-        );
-        return;
-      }
-
-      if (bridgeUnsubscribeRef.current) {
-        bridgeUnsubscribeRef.current();
-        bridgeUnsubscribeRef.current = null;
-      }
-      clearTimeout(pushDebounceTimerRef.current);
-      bridgeConnectedRef.current = false;
-
-      const nextCfg = saveBridgeConfig({
-        ...(configOverride || bridgeConfigRef.current),
-        enabled: true,
-        url: candidateUrl,
-      });
-      bridgeConfigRef.current = nextCfg;
-      setBridgeConfig(nextCfg);
-
-      const attemptId = ++connectAttemptIdRef.current;
-      setBridgeStatus('connecting');
-      setBridgeError('');
-      setBridgeFeedback('');
-
-      try {
-        await checkBridgeHealth(nextCfg.url);
-        if (attemptId !== connectAttemptIdRef.current) return;
-
-        const initialPull = await pullBridgeState(nextCfg.url);
-        if (attemptId !== connectAttemptIdRef.current) return;
-
-        const remoteResumes = initialPull.backup.resumes || [];
-        const localResumes = loadResumesList();
-
-        lastSyncedRevisionRef.current = initialPull.revision || 0;
-        setBridgeRevision(initialPull.revision ?? 0);
-
-        if (nextCfg.autoSync) {
-          if (remoteResumes.length > 0) {
-            applyRemoteBackup(initialPull);
-            setBridgeFeedback(
-              `Synced ${remoteResumes.length} resume${remoteResumes.length === 1 ? '' : 's'} from bridge (rev #${initialPull.revision}).`
-            );
-          } else if (localResumes.length > 0) {
-            const pushed = await pushLocalStateToBridge(nextCfg.url);
-            if (attemptId !== connectAttemptIdRef.current) return;
-            setBridgeFeedback(
-              `Pushed ${pushed.count} local resume${pushed.count === 1 ? '' : 's'} to bridge (rev #${pushed.revision}).`
-            );
-          }
-        }
-
-        const unsubscribe = subscribeBridgeEvents(nextCfg.url, {
-          onConnected: (payload) => {
-            if (attemptId !== connectAttemptIdRef.current) return;
-            bridgeConnectedRef.current = true;
-            setBridgeStatus('connected');
-            setBridgeError('');
-            const rev = typeof payload?.revision === 'number' ? payload.revision : null;
-            if (rev !== null) {
-              setBridgeRevision(rev);
-              if (
-                bridgeConfigRef.current.autoSync &&
-                rev > lastSyncedRevisionRef.current &&
-                pushInFlightRef.current === 0
-              ) {
-                pullBridgeState(nextCfg.url)
-                  .then((pulled) => {
-                    if (attemptId === connectAttemptIdRef.current) {
-                      applyRemoteBackup(pulled);
-                    }
-                  })
-                  .catch((err) => setBridgeError(err.message || 'Failed to sync bridge state'));
-              }
-            }
-          },
-          onUpdate: (event) => {
-            if (attemptId !== connectAttemptIdRef.current) return;
-            const rev = typeof event?.revision === 'number' ? event.revision : 0;
-            if (!bridgeConfigRef.current.autoSync) {
-              if (rev > 0) setBridgeRevision(rev);
-              return;
-            }
-            if (pushInFlightRef.current > 0) {
-              deferredSseRevisionRef.current = Math.max(deferredSseRevisionRef.current, rev);
-              return;
-            }
-            if (rev > lastSyncedRevisionRef.current || rev === 0) {
-              pullBridgeState(nextCfg.url)
-                .then((pulled) => {
-                  if (attemptId !== connectAttemptIdRef.current) return;
-                  if (pulled.revision > lastSyncedRevisionRef.current || rev === 0) {
-                    applyRemoteBackup(pulled);
-                    setBridgeFeedback(`Synced update from MCP bridge (rev #${pulled.revision}).`);
-                  }
-                })
-                .catch((err) => setBridgeError(err.message || 'Failed to pull bridge update'));
-            }
-          },
-          onError: () => {
-            if (attemptId !== connectAttemptIdRef.current) return;
-            bridgeConnectedRef.current = false;
-            setBridgeStatus('error');
-            setBridgeError(
-              `Bridge SSE error at ${nextCfg.url}. Ensure "npm run mcp:http" is running.`
-            );
-          },
-        });
-
-        if (attemptId !== connectAttemptIdRef.current) {
-          unsubscribe();
-          return;
-        }
-
-        bridgeUnsubscribeRef.current = unsubscribe;
-        bridgeConnectedRef.current = true;
-        setBridgeStatus('connected');
-      } catch (err) {
-        if (attemptId !== connectAttemptIdRef.current) return;
-        bridgeConnectedRef.current = false;
-        setBridgeStatus('error');
-        setBridgeError(err.message || `Failed to connect to bridge at ${nextCfg.url}`);
-      }
-    },
-    [applyRemoteBackup, pushLocalStateToBridge]
-  );
 
   // Reconnect automatically on mount ONLY if user previously opted in
   useEffect(() => {
+    const controller = bridgeControllerRef.current;
     const initialCfg = loadBridgeConfig();
     if (initialCfg.enabled) {
-      connectBridge(initialCfg.url, initialCfg);
+      void controller.connect(initialCfg.url, { autoSync: initialCfg.autoSync });
     }
     return () => {
-      disconnectBridge({ keepConfig: true });
+      controller.destroy();
     };
-  }, [connectBridge, disconnectBridge]);
-
-  const handleToggleAutoSync = useCallback((nextAutoSync) => {
-    const nextCfg = saveBridgeConfig({
-      ...bridgeConfigRef.current,
-      autoSync: Boolean(nextAutoSync),
-    });
-    bridgeConfigRef.current = nextCfg;
-    setBridgeConfig(nextCfg);
   }, []);
 
-  const handlePushBridge = useCallback(async () => {
-    setIsBridgeSyncing(true);
-    setBridgeError('');
-    setBridgeFeedback('');
-    try {
-      const res = await pushLocalStateToBridge();
-      setBridgeFeedback(
-        `Pushed ${res.count} resume${res.count === 1 ? '' : 's'} to MCP bridge (rev #${res.revision}).`
-      );
-    } catch (err) {
-      setBridgeError(err.message || 'Failed to push browser state to bridge');
-    } finally {
-      setIsBridgeSyncing(false);
-    }
-  }, [pushLocalStateToBridge]);
-
-  const handlePullBridge = useCallback(async () => {
-    setIsBridgeSyncing(true);
-    setBridgeError('');
-    setBridgeFeedback('');
-    try {
-      const pulled = await pullBridgeState(bridgeConfigRef.current.url);
-      const applied = applyRemoteBackup(pulled);
-      setBridgeFeedback(
-        `Pulled ${applied.appliedCount} resume${applied.appliedCount === 1 ? '' : 's'} from MCP bridge (rev #${pulled.revision}).`
-      );
-    } catch (err) {
-      setBridgeError(err.message || 'Failed to pull bridge state');
-    } finally {
-      setIsBridgeSyncing(false);
-    }
-  }, [applyRemoteBackup]);
-
-  // Helper for WebMCP tools to commit active resume edits safely
-  const commitActiveWebMcpEdit = useCallback(
-    (nextData, nextSettings) => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      saveResume(cur.activeResumeId, nextData, nextSettings);
-      const nextList = loadResumesList();
-      liveStateRef.current = {
-        ...cur,
-        resumeData: nextData,
-        settings: nextSettings,
-        resumesList: nextList,
+  const syncUiStateFromController = useCallback((patch) => {
+    const cur = liveStateRef.current;
+    const next = {
+      ...cur,
+      ...patch,
+    };
+    liveStateRef.current = next;
+    if (patch.view === 'dashboard') {
+      lastSyncedActiveSnapshotRef.current = { id: null, sig: null };
+    } else if (patch.activeResumeId !== undefined && patch.resumeData !== undefined) {
+      lastSyncedActiveSnapshotRef.current = {
+        id: patch.activeResumeId,
+        sig: canonicalResumeContentSig(
+          patch.resumeData,
+          patch.settings ?? cur.settings
+        ),
       };
-      setResumeData(nextData);
-      setSettings(nextSettings);
-      setResumesList(nextList);
-      scheduleBridgeAutoPush();
-      return cur.activeResumeId;
-    },
-    [scheduleBridgeAutoPush]
-  );
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'view')) setView(patch.view);
+    if (Object.prototype.hasOwnProperty.call(patch, 'activeResumeId')) {
+      setActiveResumeId(patch.activeResumeId);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'resumeData')) {
+      setResumeData(patch.resumeData);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'settings')) {
+      setSettings(patch.settings);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'resumesList')) {
+      setResumesList(patch.resumesList);
+    }
+  }, []);
 
   // Register W3C WebMCP tools against live controller
   const webMcpControllerRef = useRef(null);
-  webMcpControllerRef.current = {
-    getState: () => {
-      const cur = liveStateRef.current;
-      return {
-        ...cur,
-        versions:
-          cur.view === 'editor' && cur.activeResumeId ? loadVersions(cur.activeResumeId) : [],
-      };
-    },
-    refreshFromStorage: () => {
-      const nextList = loadResumesList();
-      liveStateRef.current = { ...liveStateRef.current, resumesList: nextList };
-      setResumesList(nextList);
-      return nextList;
-    },
-    getResume: (id) => {
-      const list = loadResumesList();
-      const metadata = list.find((r) => r.id === id) || null;
-      const loaded = loadResume(id);
-      if (!metadata || !loaded) return null;
-      return {
-        metadata,
-        data: loaded.data,
-        settings: loaded.settings,
-        versions: loadVersions(id),
-      };
-    },
-    openResume: (id) => {
-      const list = loadResumesList();
-      const metadata = list.find((r) => r.id === id);
-      const resume = loadResume(id);
-      if (!metadata || !resume) return null;
-      liveStateRef.current = {
-        ...liveStateRef.current,
-        view: 'editor',
-        activeResumeId: id,
-        resumeData: resume.data,
-        settings: resume.settings,
-        resumesList: list,
-      };
-      setActiveResumeId(id);
-      setResumeData(resume.data);
-      setSettings(resume.settings);
-      setResumesList(list);
-      setView('editor');
-      setLastActiveResumeId(id);
-      return {
-        view: 'editor',
-        activeResumeId: id,
-        metadata,
-        data: resume.data,
-        settings: resume.settings,
-      };
-    },
-    createResume: ({ name, template = 'jakes', openInEditor = true, data, settings: initSettings } = {}) => {
-      const normalizedData = data ? normalizeResumeData(data) : defaultResumeData;
-      const mergedSettings = initSettings
-        ? normalizeSettings({ ...initSettings, template }, template)
-        : normalizeSettings({ ...defaultSettings, ...getTemplateDefaults(template), template }, template);
-      const created = createResume(name, template, normalizedData, mergedSettings);
-      const nextList = loadResumesList();
-      const metadata = nextList.find((r) => r.id === created.id) || created;
-
-      if (openInEditor) {
-        liveStateRef.current = {
-          ...liveStateRef.current,
-          view: 'editor',
-          activeResumeId: created.id,
-          resumeData: created.data,
-          settings: created.settings,
-          resumesList: nextList,
-        };
-        setActiveResumeId(created.id);
-        setResumeData(created.data);
-        setSettings(created.settings);
-        setView('editor');
-        setLastActiveResumeId(created.id);
-      } else {
-        liveStateRef.current = { ...liveStateRef.current, resumesList: nextList };
-      }
-
-      setResumesList(nextList);
-      scheduleBridgeAutoPush();
-      return {
-        id: created.id,
-        view: openInEditor ? 'editor' : liveStateRef.current.view,
-        metadata,
-        data: created.data,
-        settings: created.settings,
-      };
-    },
-    updateHeader: (patch) => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      const nextData = patchHeader(cur.resumeData, patch);
-      const id = commitActiveWebMcpEdit(nextData, cur.settings);
-      return { activeResumeId: id, header: nextData.header };
-    },
-    manageSection: ({ action, sectionId, type, title, entries, index, sectionIds }) => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      let nextData = cur.resumeData;
-      let section = null;
-      let removed = null;
-      if (action === 'add') {
-        const res = addSectionToData(cur.resumeData, { type, title, entries, index });
-        nextData = res.data;
-        section = res.section;
-      } else if (action === 'update') {
-        const res = updateSectionInData(cur.resumeData, sectionId, { title, entries });
-        nextData = res.data;
-        section = res.section;
-      } else if (action === 'remove') {
-        const res = removeSectionFromData(cur.resumeData, sectionId);
-        nextData = res.data;
-        removed = res.removed;
-      } else if (action === 'reorder') {
-        nextData = reorderSectionsInData(cur.resumeData, sectionIds);
-      } else {
-        throw new Error(`Unsupported section action "${action}"`);
-      }
-      const id = commitActiveWebMcpEdit(nextData, cur.settings);
-      return { activeResumeId: id, section, removed, sections: nextData.sections };
-    },
-    manageEntry: ({ action, sectionId, entryId, entry, index }) => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      let res;
-      if (action === 'add') {
-        res = addEntryToSection(cur.resumeData, sectionId, entry, index);
-      } else if (action === 'update') {
-        res = updateEntryInSection(cur.resumeData, sectionId, entryId, entry);
-      } else if (action === 'remove') {
-        res = removeEntryFromSection(cur.resumeData, sectionId, entryId);
-      } else {
-        throw new Error(`Unsupported entry action "${action}"`);
-      }
-      const id = commitActiveWebMcpEdit(res.data, cur.settings);
-      return {
-        activeResumeId: id,
-        entry: res.entry ?? null,
-        removed: res.removed ?? null,
-        section: res.section,
-      };
-    },
-    updateSettings: (patch, { applyDefaults = true } = {}) => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      const nextSettings = applySettingsPatch(cur.settings, patch, { applyDefaults });
-      const id = commitActiveWebMcpEdit(cur.resumeData, nextSettings);
-      return { activeResumeId: id, settings: nextSettings };
-    },
-    saveCheckpoint: (label = '') => {
-      const cur = liveStateRef.current;
-      if (cur.view !== 'editor' || !cur.activeResumeId) {
-        throw new Error(
-          'No resume is currently open in the editor. Use ressie_list_resumes and ressie_open_resume first.'
-        );
-      }
-      saveResume(cur.activeResumeId, cur.resumeData, cur.settings);
-      const version = saveVersion(cur.activeResumeId, cur.resumeData, cur.settings, label, true);
-      const nextList = loadResumesList();
-      liveStateRef.current = { ...cur, resumesList: nextList };
-      setResumesList(nextList);
-      setExternalSyncTick((t) => t + 1);
-      scheduleBridgeAutoPush();
-      return { activeResumeId: cur.activeResumeId, version };
-    },
-    generateLatex: ({ resumeId, template } = {}) => {
-      const cur = liveStateRef.current;
-      const isEditorOpen = Boolean(cur.view === 'editor' && cur.activeResumeId);
-      let targetId = resumeId;
-      let targetData;
-      let targetSettings;
-
-      if (resumeId && (!isEditorOpen || resumeId !== cur.activeResumeId)) {
-        const loaded = loadResume(resumeId);
-        if (!loaded) {
-          throw new Error(`Resume not found: "${resumeId}"`);
-        }
-        targetData = loaded.data;
-        targetSettings = loaded.settings;
-      } else if (isEditorOpen) {
-        targetId = cur.activeResumeId;
-        targetData = cur.resumeData;
-        targetSettings = cur.settings;
-      } else {
-        throw new Error(
-          'No resume is active and no resumeId was provided. Pass resumeId or open a resume first.'
-        );
-      }
-
-      if (template !== undefined && !VALID_TEMPLATE_IDS.includes(template)) {
-        throw new Error(`Invalid template "${template}"`);
-      }
-
-      const effectiveSettings = template
-        ? { ...targetSettings, template }
-        : targetSettings;
-      const latex = buildResumeLaTeX(targetData, effectiveSettings);
-      return {
-        resumeId: targetId,
-        template: effectiveSettings?.template || 'jakes',
-        latex,
-      };
-    },
-  };
+  webMcpControllerRef.current = createRessieBrowserController({
+    getState: () => liveStateRef.current,
+    setState: syncUiStateFromController,
+    loadResumesList,
+    loadResume,
+    saveResume,
+    createResumeRecord: ({ name, template, data, settings }) =>
+      createResume(name, template, data || defaultResumeData, settings || defaultSettings),
+    setLastActiveResumeId,
+    loadVersions,
+    saveVersion,
+    flushActiveResume: flushActiveResumeToStorage,
+    onScheduleBridgePush: scheduleBridgeAutoPush,
+    onExternalSyncTick: () => setExternalSyncTick((t) => t + 1),
+  });
 
   useEffect(() => {
     const proxyController = {
@@ -723,6 +341,7 @@ export default function App() {
   }, []);
 
   const handleSelectResume = (resumeId, createOptions = null) => {
+    flushActiveResumeToStorage();
     if (createOptions) {
       // Create new resume
       const newResume = createResume(
@@ -732,6 +351,10 @@ export default function App() {
         defaultSettings
       );
       const newList = loadResumesList();
+      lastSyncedActiveSnapshotRef.current = {
+        id: newResume.id,
+        sig: canonicalResumeContentSig(newResume.data, newResume.settings),
+      };
       liveStateRef.current = {
         view: 'editor',
         activeResumeId: newResume.id,
@@ -750,6 +373,10 @@ export default function App() {
       // Load existing resume
       const resume = loadResume(resumeId);
       if (resume) {
+        lastSyncedActiveSnapshotRef.current = {
+          id: resumeId,
+          sig: canonicalResumeContentSig(resume.data, resume.settings),
+        };
         liveStateRef.current = {
           ...liveStateRef.current,
           view: 'editor',
@@ -781,6 +408,18 @@ export default function App() {
     }
   };
 
+  const handleAutoSaveResume = useCallback(
+    (id, nextData, nextSettings) => {
+      if (!id) return;
+      saveResume(id, nextData, nextSettings);
+      const newList = loadResumesList();
+      liveStateRef.current = { ...liveStateRef.current, resumesList: newList };
+      setResumesList(newList);
+      scheduleBridgeAutoPush();
+    },
+    [scheduleBridgeAutoPush]
+  );
+
   const handleRestoreVersion = (restoredData, restoredSettings) => {
     const id = liveStateRef.current.activeResumeId;
     if (!id) return;
@@ -808,7 +447,9 @@ export default function App() {
   );
 
   const handleBackToDashboard = () => {
+    const didFlush = flushActiveResumeToStorage();
     const newList = loadResumesList();
+    lastSyncedActiveSnapshotRef.current = { id: null, sig: null };
     liveStateRef.current = {
       ...liveStateRef.current,
       view: 'dashboard',
@@ -819,26 +460,29 @@ export default function App() {
     setActiveResumeId(null);
     // Reload list in case other tabs or external updates made changes
     setResumesList(newList);
+    if (didFlush) {
+      scheduleBridgeAutoPush();
+    }
   };
 
   const badgeState =
-    bridgeStatus === 'connected'
+    bridgeState.status === 'connected'
       ? 'connected'
-      : bridgeStatus === 'connecting'
+      : bridgeState.status === 'connecting'
         ? 'connecting'
-        : bridgeStatus === 'error'
+        : bridgeState.status === 'error'
           ? 'error'
           : webMcpStatus.supported
             ? 'webmcp'
             : 'idle';
 
   const mcpStatus = {
-    connected: bridgeStatus === 'connected',
+    connected: bridgeState.status === 'connected',
     badgeState,
     label:
-      bridgeStatus === 'connected'
-        ? `MCP Control (Bridge Connected · rev #${bridgeRevision ?? 0})`
-        : bridgeStatus === 'error'
+      bridgeState.status === 'connected'
+        ? `MCP Control (Bridge Connected · rev #${bridgeState.revision ?? 0})`
+        : bridgeState.status === 'error'
           ? 'MCP Control (Bridge Error)'
           : webMcpStatus.supported
             ? `MCP Control (WebMCP Active via ${webMcpStatus.apiSource})`
@@ -857,6 +501,7 @@ export default function App() {
           theme={theme}
           toggleTheme={toggleTheme}
           onSave={handleSaveResume}
+          onAutoSave={handleAutoSaveResume}
           onRestoreVersion={handleRestoreVersion}
           onVersionChange={scheduleBridgeAutoPush}
           externalSyncTick={externalSyncTick}
@@ -881,18 +526,18 @@ export default function App() {
         <McpControlModal
           onClose={() => setShowMcpModal(false)}
           webMcpStatus={webMcpStatus}
-          bridgeConfig={bridgeConfig}
-          bridgeStatus={bridgeStatus}
-          bridgeRevision={bridgeRevision}
-          bridgeLastSyncAt={bridgeLastSyncAt}
-          bridgeError={bridgeError}
-          bridgeFeedback={bridgeFeedback}
-          isSyncing={isBridgeSyncing}
-          onConnectBridge={(url) => connectBridge(url)}
-          onDisconnectBridge={() => disconnectBridge({ keepConfig: false })}
-          onToggleAutoSync={handleToggleAutoSync}
-          onPushBridge={handlePushBridge}
-          onPullBridge={handlePullBridge}
+          bridgeConfig={bridgeState.config}
+          bridgeStatus={bridgeState.status}
+          bridgeRevision={bridgeState.revision}
+          bridgeLastSyncAt={bridgeState.lastSyncAt}
+          bridgeError={bridgeState.error}
+          bridgeFeedback={bridgeState.feedback}
+          isSyncing={bridgeState.isSyncing}
+          onConnectBridge={(url) => bridgeControllerRef.current?.connect(url)}
+          onDisconnectBridge={() => bridgeControllerRef.current?.disconnect({ disableConfig: true })}
+          onToggleAutoSync={(next) => bridgeControllerRef.current?.toggleAutoSync(next)}
+          onPushBridge={() => bridgeControllerRef.current?.push({ source: 'manual' })}
+          onPullBridge={() => bridgeControllerRef.current?.pull()}
         />
       )}
     </>

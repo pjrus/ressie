@@ -18,40 +18,24 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { uid } from '../data/defaultData.js';
+import {
+  emptyDateRange,
+  createEmptyEntry,
+  VALID_SECTION_TYPES,
+  DEFAULT_SECTION_TITLES,
+  VALID_MONTHS,
+} from '../data/resumeOperations.js';
+import { MONTH_LABELS } from '../latex/utils.js';
 
-// ── New-entry factories ───────────────────────────────────────────────────────
-const emptyDateRange = () => ({ startMonth: '', startYear: '', endMonth: '', endYear: '', present: false });
+const SECTION_TYPES = VALID_SECTION_TYPES.map((type) => ({
+  type,
+  label: DEFAULT_SECTION_TITLES[type],
+}));
 
-const newEntry = {
-  education:     () => ({ id: uid(), institution: '', location: '', degree: '', dateRange: emptyDateRange() }),
-  experience:    () => ({ id: uid(), role: '', company: '', location: '', dateRange: emptyDateRange(), bullets: [''] }),
-  projects:      () => ({ id: uid(), name: '', tech: '', link: '', dateRange: emptyDateRange(), bullets: [''] }),
-  skills:        () => ({ id: uid(), label: '', value: '' }),
-  certifications:() => ({ id: uid(), text: '', url: '' }),
-};
-
-const SECTION_TYPES = [
-  { type: 'education',      label: 'Education' },
-  { type: 'experience',     label: 'Experience' },
-  { type: 'projects',       label: 'Projects' },
-  { type: 'skills',         label: 'Technical Skills' },
-  { type: 'certifications', label: 'Awards / Certifications' },
-];
-
-const MONTHS = [
-  { val: 'Jan', label: 'Jan.' },
-  { val: 'Feb', label: 'Feb.' },
-  { val: 'Mar', label: 'Mar.' },
-  { val: 'Apr', label: 'Apr.' },
-  { val: 'May', label: 'May'  },
-  { val: 'Jun', label: 'Jun.' },
-  { val: 'Jul', label: 'Jul.' },
-  { val: 'Aug', label: 'Aug.' },
-  { val: 'Sep', label: 'Sep.' },
-  { val: 'Oct', label: 'Oct.' },
-  { val: 'Nov', label: 'Nov.' },
-  { val: 'Dec', label: 'Dec.' },
-];
+const MONTHS = VALID_MONTHS.map((val) => ({
+  val,
+  label: MONTH_LABELS[val] || val,
+}));
 
 // ── Primitives ────────────────────────────────────────────────────────────────
 
@@ -296,7 +280,7 @@ function SectionContent({ section, onUpdateEntries }) {
   const entries = section.entries || [];
   const upd = (i, v) => { const n = [...entries]; n[i] = v; onUpdateEntries(n); };
   const rem = (i) => onUpdateEntries(entries.filter((_, j) => j !== i));
-  const add = () => onUpdateEntries([...entries, newEntry[section.type]()]);
+  const add = () => onUpdateEntries([...entries, createEmptyEntry(section.type)]);
 
   const renderEntry = (e, i) => {
     const props = { key: e.id, entry: e, onChange: (v) => upd(i, v), onRemove: () => rem(i) };
@@ -597,7 +581,7 @@ export default function FormPane({ data, onChange, settings, onSettingsChange })
   const addSection = (type, label) => {
     setSections([
       ...data.sections,
-      { id: `sec-${uid()}`, type, title: label, entries: [newEntry[type]()] },
+      { id: `sec-${uid()}`, type, title: label, entries: [createEmptyEntry(type)] },
     ]);
   };
 

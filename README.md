@@ -38,7 +38,7 @@ This is a privacy-oriented, local-first app.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, `@dnd-kit`, `react-pdf`, `html2canvas` |
+| Frontend | React 18, Vite, `@dnd-kit`, `react-pdf` |
 | LaTeX engine | `@siglum/engine` (TeX Live WebAssembly in a Web Worker) |
 | Templates | [Jake's Resume](https://github.com/jakegut/resume), [Awesome-CV](https://github.com/posquit0/Awesome-CV), Deedy Resume, Harvard CV |
 | MCP Control Interface | `@modelcontextprotocol/server` v2.4.0, `@modelcontextprotocol/node` v2.1.2, `@modelcontextprotocol/client` v2.4.0, `zod/v4`, W3C WebMCP (`document.modelContext`) |
@@ -218,6 +218,7 @@ ressie/
     │   ├── builders.test.js          # Unit tests for escaping & all 4 LaTeX builders
     │   └── utils.js                  # Shared LaTeX escaping, URL & date range helpers
     ├── mcp/
+    │   ├── toolCatalog.js            # Shared 14-tool MCP catalog metadata (server + modal UI)
     │   ├── webMcp.js                 # Browser WebMCP tool registration (document.modelContext)
     │   ├── webMcp.test.js            # Unit tests for WebMCP tools & AbortSignal cleanup
     │   ├── bridgeClient.js           # Opt-in localhost live bridge client
@@ -232,7 +233,7 @@ ressie/
     ├── utils/
     │   ├── storageManager.js         # localStorage persistence, JSON import/export & backups
     │   ├── storageManager.test.js    # Unit tests for storageManager
-    │   ├── thumbnailManager.js       # Resume card thumbnail capture via html2canvas
+    │   ├── thumbnailManager.js       # Resume card thumbnail capture via native <canvas>
     │   ├── versionManager.js         # Version snapshot helpers
     │   └── versionManager.test.js    # Unit tests for versionManager
     └── components/

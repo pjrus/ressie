@@ -8,6 +8,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
 import { RessieStore } from './store.js';
 import { createRessieMcpServer } from './server.js';
+import { LOCAL_MCP_TOOL_SPECS } from '../src/mcp/toolCatalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.join(__dirname, 'skills');
@@ -117,7 +118,7 @@ describe('createRessieMcpServer (modern & legacy eras)', () => {
         arguments: { id, template: 'deedy', applyTemplateDefaults: true },
       });
       assert.equal(settingsRes.structuredContent.settings.template, 'deedy');
-      assert.equal(settingsRes.structuredContent.settings.deedyColumnRatio, '0.34,0.66');
+      assert.equal(settingsRes.structuredContent.settings.deedySectionSpacing, '8');
 
       // 6. Manage section (add -> update -> reorder -> remove)
       const secAdd = await client.callTool({
@@ -438,6 +439,21 @@ describe('createRessieMcpServer (modern & legacy eras)', () => {
 
       const res = await client.readResource({ uri: `ressie://resumes/${id}` });
       assert.equal(JSON.parse(res.contents[0].text).metadata.name, 'Legacy Test');
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('registers the exact 14 tool names matching LOCAL_MCP_TOOL_SPECS in src/mcp/toolCatalog.js', async () => {
+    const store = new RessieStore({ filePath: null });
+    const skills = await loadSkills(SKILLS_DIR, { strict: true });
+    const ctx = await createTestClient({ store, skills });
+    try {
+      const { tools } = await ctx.client.listTools();
+      const registeredNames = tools.map((t) => t.name).sort();
+      const catalogNames = LOCAL_MCP_TOOL_SPECS.map((t) => t.name).sort();
+      assert.deepEqual(registeredNames, catalogNames);
+      assert.equal(registeredNames.length, 14);
     } finally {
       await ctx.close();
     }

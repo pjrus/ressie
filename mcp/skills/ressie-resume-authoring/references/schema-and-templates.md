@@ -4,7 +4,7 @@
 
 - `metadata`: `{ id, name, template, tags, pinned, archived, createdAt, lastEditedAt }`
 - `data`: `{ header, sections }`
-- `settings`: `{ template, fontSize, marginTop, marginBottom, marginLeft, marginRight, deedyColumnRatio, deedySectionSpacing }`
+- `settings`: `{ template, fontSize, marginTop, marginBottom, marginLeft, marginRight, deedySectionSpacing }`
 - `versions`: up to `20` saved checkpoints (`{ versionId, timestamp, label, isManual, data, settings }`)
 
 ## Header Shape (`data.header`)
@@ -38,7 +38,7 @@ Each section has `{ id, type, title, entries }`. Section `id`s are generated aut
 | --- | --- | --- | --- |
 | `jakes` | Jake's Resume | `letterpaper`, classic single-column technical resume | `fontSize: "11"`, margins `"0.5"` in |
 | `awesomecv` | Awesome-CV | `a4paper`, modern typographic CV (`awesome-cv.cls`) | `fontSize: "11"` |
-| `deedy` | Deedy Resume | `letterpaper`, compact blue-accented resume | `fontSize: "10"`, top/bottom `"0.6"`, left/right `"0.65"`, `deedyColumnRatio: "0.34,0.66"`, `deedySectionSpacing: "8"` |
+| `deedy` | Deedy Resume | `letterpaper`, compact blue-accented resume | `fontSize: "10"`, top/bottom `"0.6"`, left/right `"0.65"`, `deedySectionSpacing: "8"` |
 | `harvard` | Harvard CV | `letterpaper`, traditional academic / business CV with centered headers | `fontSize: "11"`, top/bottom `"0.6"`, left/right `"0.65"` |
 
 ## LaTeX Escaping Notes

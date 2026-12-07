@@ -233,8 +233,11 @@ export function applyBridgeBackupToLocalStorage(
   }
 
   const nextResumesList = [];
+  const preparedEntries = [];
   const incomingIds = new Set();
 
+  // Pre-validate and clone every entry before mutating localStorage so a bad
+  // item midway through a backup never leaves storage partially overwritten.
   backupObj.resumes.forEach((resumeItem, idx) => {
     const rawMeta = resumeItem.metadata;
     const id = rawMeta?.id;
@@ -268,19 +271,27 @@ export function applyBridgeBackupToLocalStorage(
     }
 
     nextResumesList.push(nextMeta);
-
-    const payload = {
-      data: JSON.parse(JSON.stringify(resumeItem.data)),
-      settings: JSON.parse(JSON.stringify(resumeItem.settings)),
-    };
-    storage.setItem(STORAGE_KEYS.RESUME_DATA(id), JSON.stringify(payload));
-
-    if (Array.isArray(resumeItem.versions) && resumeItem.versions.length > 0) {
-      storage.setItem(STORAGE_KEYS.RESUME_VERSIONS(id), JSON.stringify(resumeItem.versions));
-    } else {
-      storage.removeItem(STORAGE_KEYS.RESUME_VERSIONS(id));
-    }
+    preparedEntries.push({
+      id,
+      payload: {
+        data: JSON.parse(JSON.stringify(resumeItem.data)),
+        settings: JSON.parse(JSON.stringify(resumeItem.settings)),
+      },
+      versions:
+        Array.isArray(resumeItem.versions) && resumeItem.versions.length > 0
+          ? JSON.parse(JSON.stringify(resumeItem.versions))
+          : null,
+    });
   });
+
+  for (const entry of preparedEntries) {
+    storage.setItem(STORAGE_KEYS.RESUME_DATA(entry.id), JSON.stringify(entry.payload));
+    if (entry.versions) {
+      storage.setItem(STORAGE_KEYS.RESUME_VERSIONS(entry.id), JSON.stringify(entry.versions));
+    } else {
+      storage.removeItem(STORAGE_KEYS.RESUME_VERSIONS(entry.id));
+    }
+  }
 
   const removedIds = [];
   for (const oldMeta of existingList) {
@@ -387,5 +398,495 @@ export function subscribeBridgeEvents(
     if (typeof source.close === 'function') {
       source.close();
     }
+  };
+}
+
+const MAX_MERGED_VERSIONS = 20;
+
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function mergeVersionLists(winnerVersions = [], loserVersions = []) {
+  const byKey = new Map();
+  const addAll = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const v of list) {
+      if (!v || typeof v !== 'object') continue;
+      const key =
+        typeof v.versionId === 'string' && v.versionId
+          ? v.versionId
+          : `${v.timestamp ?? ''}:${v.label ?? ''}`;
+      byKey.set(key, cloneJson(v));
+    }
+  };
+  // Insert loser first so winner overwrites any shared versionId collision.
+  addAll(loserVersions);
+  addAll(winnerVersions);
+  return Array.from(byKey.values())
+    .sort((a, b) => (Number(a?.timestamp) || 0) - (Number(b?.timestamp) || 0))
+    .slice(-MAX_MERGED_VERSIONS);
+}
+
+function mergeTwoResumeItems(localItem, remoteItem) {
+  const localTs = Number(localItem?.metadata?.lastEditedAt) || 0;
+  const remoteTs = Number(remoteItem?.metadata?.lastEditedAt) || 0;
+  const winner = remoteTs > localTs ? remoteItem : localItem;
+  const loser = winner === remoteItem ? localItem : remoteItem;
+
+  const merged = cloneJson(winner);
+  merged.metadata = {
+    ...(merged.metadata || {}),
+  };
+  const preservedThumb =
+    merged.metadata.thumbnail ||
+    localItem?.metadata?.thumbnail ||
+    remoteItem?.metadata?.thumbnail;
+  if (preservedThumb) {
+    merged.metadata.thumbnail = preservedThumb;
+  } else {
+    delete merged.metadata.thumbnail;
+  }
+
+  const mergedVersions = mergeVersionLists(winner?.versions, loser?.versions);
+  if (mergedVersions.length > 0) {
+    merged.versions = mergedVersions;
+  } else {
+    delete merged.versions;
+  }
+  return merged;
+}
+
+/**
+ * Merge browser-local and MCP-remote backups without losing resumes on either side.
+ * On matching IDs, keeps the newer `lastEditedAt`, preserves local thumbnails if
+ * the winner lacks one, and unions version snapshots (capped at 20).
+ */
+export function mergeBridgeBackups(localBackup, remoteBackup) {
+  const localResumes = Array.isArray(localBackup?.resumes) ? localBackup.resumes : [];
+  const remoteResumes = Array.isArray(remoteBackup?.resumes) ? remoteBackup.resumes : [];
+
+  const remoteById = new Map();
+  for (const item of remoteResumes) {
+    const id = item?.metadata?.id;
+    if (typeof id === 'string' && id) {
+      remoteById.set(id, item);
+    }
+  }
+
+  const seenIds = new Set();
+  const mergedResumes = [];
+
+  for (const localItem of localResumes) {
+    const id = localItem?.metadata?.id;
+    if (typeof id !== 'string' || !id) continue;
+    seenIds.add(id);
+    const remoteItem = remoteById.get(id);
+    mergedResumes.push(
+      remoteItem ? mergeTwoResumeItems(localItem, remoteItem) : cloneJson(localItem)
+    );
+  }
+
+  for (const remoteItem of remoteResumes) {
+    const id = remoteItem?.metadata?.id;
+    if (typeof id !== 'string' || !id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    mergedResumes.push(cloneJson(remoteItem));
+  }
+
+  return {
+    version: remoteBackup?.version || localBackup?.version || '1.0',
+    exportedAt: new Date().toISOString(),
+    resumes: mergedResumes,
+  };
+}
+
+function canonicalBackupSignature(backupObj) {
+  const resumes = Array.isArray(backupObj?.resumes) ? backupObj.resumes : [];
+  return JSON.stringify(
+    resumes.map((r) => ({
+      metadata: {
+        ...(r?.metadata || {}),
+        thumbnail: r?.metadata?.thumbnail || null,
+      },
+      data: r?.data || {},
+      settings: r?.settings || {},
+      versions: Array.isArray(r?.versions) ? r.versions : [],
+    }))
+  );
+}
+
+/**
+ * Stateful coordinator for bridge health checks, connect-time reconciliation,
+ * debounced auto-push, SSE event handling, and push-in-flight revision deferral.
+ */
+export function createBridgeSyncController({
+  storage = globalThis.localStorage,
+  loadLocalBackup,
+  applyLocalBackup,
+  onStateChange,
+  fetchImpl,
+  EventSourceImpl,
+  autoPushDebounceMs = 900,
+} = {}) {
+  let config = loadBridgeConfig(storage);
+  let status = 'disconnected';
+  let revision = 0;
+  let lastSyncAt = null;
+  let error = null;
+  let feedback = null;
+  let isSyncing = false;
+
+  let connected = false;
+  let unsubscribe = null;
+  let connectAttemptId = 0;
+  let pushDebounceTimer = null;
+  let lastSyncedRevision = 0;
+  let pushInFlight = false;
+  let deferredSseRevision = null;
+  let pullSeq = 0;
+
+  const getState = () => ({
+    config: { ...config },
+    status,
+    revision,
+    lastSyncAt,
+    error,
+    feedback,
+    isSyncing,
+    connected,
+  });
+
+  const emitState = () => {
+    onStateChange?.(getState());
+  };
+
+  const clearPushTimer = () => {
+    if (pushDebounceTimer !== null) {
+      clearTimeout(pushDebounceTimer);
+      pushDebounceTimer = null;
+    }
+  };
+
+  const cleanupTransport = () => {
+    clearPushTimer();
+    if (typeof unsubscribe === 'function') {
+      unsubscribe();
+      unsubscribe = null;
+    }
+    connected = false;
+  };
+
+  const pullInternal = async ({ source = 'manual', targetUrl } = {}) => {
+    const baseUrl = normalizeBridgeUrl(targetUrl || config.url);
+    const seq = ++pullSeq;
+    isSyncing = true;
+    error = null;
+    emitState();
+
+    try {
+      const remote = await pullBridgeState(baseUrl, { fetchImpl });
+      if (seq !== pullSeq) {
+        return { ok: false, stale: true };
+      }
+
+      lastSyncedRevision = Math.max(lastSyncedRevision, remote.revision || 0);
+      revision = remote.revision || 0;
+      lastSyncAt = remote.updatedAt || new Date().toISOString();
+
+      await applyLocalBackup?.(remote.backup, {
+        revision: remote.revision,
+        updatedAt: remote.updatedAt,
+        source,
+      });
+
+      status = 'connected';
+      isSyncing = false;
+      feedback =
+        source === 'manual'
+          ? 'Pulled latest state from MCP bridge'
+          : 'Synced update from MCP bridge';
+      emitState();
+      return { ok: true, revision: remote.revision, backup: remote.backup };
+    } catch (err) {
+      isSyncing = false;
+      status = 'error';
+      error = err?.message || 'Failed to pull from bridge';
+      emitState();
+      return { ok: false, error };
+    }
+  };
+
+  const push = async ({ source = 'manual', backupOverride } = {}) => {
+    if (!connected && source === 'auto') {
+      return { ok: false, skipped: true };
+    }
+
+    clearPushTimer();
+    const baseUrl = normalizeBridgeUrl(config.url);
+    if (pushInFlight) {
+      return { ok: false, busy: true };
+    }
+
+    pushInFlight = true;
+    isSyncing = true;
+    error = null;
+    emitState();
+
+    let pushError = null;
+    let pushedRev = revision;
+
+    try {
+      const backup = backupOverride || loadLocalBackup?.();
+      if (!backup) {
+        throw new Error('Local backup provider is unavailable');
+      }
+      const res = await pushBridgeState(baseUrl, backup, { fetchImpl });
+      pushedRev = typeof res.revision === 'number' ? res.revision : revision;
+      lastSyncedRevision = Math.max(lastSyncedRevision, pushedRev);
+      revision = lastSyncedRevision;
+      lastSyncAt = res.updatedAt || new Date().toISOString();
+      status = 'connected';
+      feedback =
+        source === 'auto' ? 'Auto-synced changes to MCP bridge' : 'Pushed resumes to MCP bridge';
+    } catch (err) {
+      pushError = err?.message || 'Failed to push to bridge';
+      status = 'error';
+      error = pushError;
+    } finally {
+      pushInFlight = false;
+      isSyncing = false;
+    }
+
+    const pendingRev = deferredSseRevision;
+    deferredSseRevision = null;
+
+    if (config.autoSync && !pushError && pendingRev !== null && pendingRev > lastSyncedRevision) {
+      emitState();
+      return pullInternal({ source: 'sse', targetUrl: baseUrl });
+    }
+
+    emitState();
+    return pushError
+      ? { ok: false, error: pushError }
+      : { ok: true, revision: pushedRev };
+  };
+
+  const handleSseUpdate = (event) => {
+    const incomingRev = typeof event?.revision === 'number' ? event.revision : 0;
+    if (!config.autoSync) {
+      if (incomingRev > 0) {
+        revision = Math.max(revision, incomingRev);
+        emitState();
+      }
+      return;
+    }
+    if (incomingRev > 0 && incomingRev <= lastSyncedRevision) {
+      return;
+    }
+    if (pushInFlight) {
+      deferredSseRevision = Math.max(deferredSseRevision ?? 0, incomingRev);
+      return;
+    }
+    void pullInternal({ source: 'sse' });
+  };
+
+  const connect = async (urlOrOptions, maybeOptions = {}) => {
+    const opts =
+      typeof urlOrOptions === 'string'
+        ? { ...maybeOptions, url: urlOrOptions }
+        : { ...(urlOrOptions || {}) };
+    const persist = opts.persist !== false;
+    const attemptId = ++connectAttemptId;
+
+    cleanupTransport();
+    clearPushTimer();
+    pushInFlight = false;
+    deferredSseRevision = null;
+
+    let normalizedUrl;
+    try {
+      normalizedUrl = normalizeBridgeUrl(opts.url ?? config.url ?? DEFAULT_BRIDGE_URL);
+    } catch (err) {
+      status = 'error';
+      error = err?.message || 'Invalid bridge URL';
+      isSyncing = false;
+      emitState();
+      return { ok: false, error };
+    }
+
+    const nextConfig = {
+      enabled: true,
+      autoSync: opts.autoSync !== undefined ? Boolean(opts.autoSync) : config.autoSync,
+      url: normalizedUrl,
+    };
+    config = persist ? saveBridgeConfig(nextConfig, storage) : nextConfig;
+
+    status = 'connecting';
+    error = null;
+    feedback = null;
+    isSyncing = true;
+    emitState();
+
+    try {
+      await checkBridgeHealth(normalizedUrl, { fetchImpl });
+      if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+
+      const remote = await pullBridgeState(normalizedUrl, { fetchImpl });
+      if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+
+      const localBackup = loadLocalBackup?.() || {
+        version: '1.0',
+        exportedAt: new Date().toISOString(),
+        resumes: [],
+      };
+      const localCount = Array.isArray(localBackup.resumes) ? localBackup.resumes.length : 0;
+      const remoteCount = Array.isArray(remote.backup?.resumes) ? remote.backup.resumes.length : 0;
+
+      let syncedRevision = remote.revision || 0;
+      let syncTimestamp = remote.updatedAt || new Date().toISOString();
+      let feedbackMsg = 'Connected to MCP bridge';
+
+      if (nextConfig.autoSync) {
+        if (remoteCount === 0 && localCount > 0) {
+          const pushed = await pushBridgeState(normalizedUrl, localBackup, { fetchImpl });
+          if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+          syncedRevision = pushed.revision ?? syncedRevision;
+          syncTimestamp = pushed.updatedAt || syncTimestamp;
+          feedbackMsg = 'Connected — pushed browser resumes to MCP bridge';
+        } else if (localCount === 0 && remoteCount > 0) {
+          await applyLocalBackup?.(remote.backup, {
+            revision: syncedRevision,
+            updatedAt: syncTimestamp,
+            source: 'connect',
+          });
+          feedbackMsg = 'Connected — loaded resumes from MCP bridge';
+        } else if (localCount > 0 && remoteCount > 0) {
+          const merged = mergeBridgeBackups(localBackup, remote.backup);
+          const remoteNeedsUpdate =
+            canonicalBackupSignature(merged) !== canonicalBackupSignature(remote.backup);
+          const localNeedsUpdate =
+            canonicalBackupSignature(merged) !== canonicalBackupSignature(localBackup);
+
+          if (remoteNeedsUpdate) {
+            const pushed = await pushBridgeState(normalizedUrl, merged, { fetchImpl });
+            if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+            syncedRevision = pushed.revision ?? syncedRevision;
+            syncTimestamp = pushed.updatedAt || syncTimestamp;
+          }
+          if (localNeedsUpdate) {
+            await applyLocalBackup?.(merged, {
+              revision: syncedRevision,
+              updatedAt: syncTimestamp,
+              source: 'connect-merge',
+            });
+          }
+          feedbackMsg = remoteNeedsUpdate
+            ? 'Connected — merged browser & MCP resumes'
+            : 'Connected — synced with MCP bridge';
+        }
+      } else {
+        feedbackMsg = 'Connected to MCP bridge (auto-sync paused)';
+      }
+
+      if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+
+      lastSyncedRevision = Math.max(lastSyncedRevision, syncedRevision);
+      revision = syncedRevision;
+      lastSyncAt = syncTimestamp;
+      connected = true;
+
+      unsubscribe = subscribeBridgeEvents(normalizedUrl, {
+        EventSourceImpl,
+        onConnected: (evt) => {
+          if (attemptId !== connectAttemptId) return;
+          connected = true;
+          status = 'connected';
+          error = null;
+          const evtRev = typeof evt?.revision === 'number' ? evt.revision : 0;
+          if (config.autoSync && evtRev > lastSyncedRevision && !pushInFlight) {
+            void pullInternal({ source: 'sse', targetUrl: normalizedUrl });
+          } else {
+            emitState();
+          }
+        },
+        onUpdate: (evt) => {
+          if (attemptId !== connectAttemptId) return;
+          handleSseUpdate(evt);
+        },
+        onError: () => {
+          if (attemptId !== connectAttemptId) return;
+          connected = false;
+          status = 'error';
+          error = `Bridge SSE error at ${normalizedUrl}. Ensure "npm run mcp:http" is running.`;
+          emitState();
+        },
+      });
+
+      status = 'connected';
+      error = null;
+      isSyncing = false;
+      feedback = feedbackMsg;
+      emitState();
+      return { ok: true, revision: syncedRevision, feedback: feedbackMsg };
+    } catch (err) {
+      if (attemptId !== connectAttemptId) return { ok: false, cancelled: true };
+      cleanupTransport();
+      isSyncing = false;
+      status = 'error';
+      error = err?.message || 'Unable to connect to MCP bridge';
+      emitState();
+      return { ok: false, error };
+    }
+  };
+
+  const disconnect = ({ disableConfig = true } = {}) => {
+    connectAttemptId += 1;
+    cleanupTransport();
+    pushInFlight = false;
+    deferredSseRevision = null;
+    if (disableConfig) {
+      config = saveBridgeConfig({ ...config, enabled: false }, storage);
+    }
+    status = 'disconnected';
+    isSyncing = false;
+    error = null;
+    feedback = disableConfig ? 'Disconnected from MCP bridge' : null;
+    emitState();
+  };
+
+  const toggleAutoSync = (nextValue) => {
+    const nextAutoSync =
+      typeof nextValue === 'boolean' ? nextValue : !config.autoSync;
+    config = saveBridgeConfig({ ...config, autoSync: nextAutoSync }, storage);
+    emitState();
+    return config;
+  };
+
+  const scheduleAutoPush = () => {
+    if (!connected || !config.enabled || !config.autoSync) return;
+    clearPushTimer();
+    pushDebounceTimer = setTimeout(() => {
+      pushDebounceTimer = null;
+      void push({ source: 'auto' });
+    }, autoPushDebounceMs);
+  };
+
+  const pull = () => pullInternal({ source: 'manual' });
+
+  const destroy = () => {
+    disconnect({ disableConfig: false });
+  };
+
+  return {
+    getState,
+    connect,
+    disconnect,
+    push,
+    pull,
+    toggleAutoSync,
+    scheduleAutoPush,
+    handleSseUpdate,
+    destroy,
   };
 }

@@ -27,6 +27,7 @@ export default function Editor({
   theme,
   toggleTheme,
   onSave,
+  onAutoSave,
   onRestoreVersion,
   onVersionChange,
   externalSyncTick = 0,
@@ -58,6 +59,10 @@ export default function Editor({
   const compileSeqRef = useRef(0);
   const isDragging = useRef(false);
   const saveStateTimer = useRef(null);
+  const thumbnailTimerRef = useRef(null);
+  const autoPersistTimer = useRef(null);
+  const hasInitializedAutoPersist = useRef(false);
+  const prevPersistContextRef = useRef({ resumeId: activeResumeId, externalSyncTick });
   const pdfViewerRef = useRef(null);
 
   const refreshVersions = useCallback(() => {
@@ -78,6 +83,8 @@ export default function Editor({
   // Load version history when active resume changes
   useEffect(() => {
     hasInitializedAutoVersion.current = false;
+    clearTimeout(thumbnailTimerRef.current);
+    thumbnailTimerRef.current = null;
     refreshVersions();
   }, [activeResumeId, refreshVersions]);
 
@@ -93,6 +100,9 @@ export default function Editor({
     prewarmLatexCompiler();
     return () => {
       compileSeqRef.current += 1;
+      clearTimeout(thumbnailTimerRef.current);
+      thumbnailTimerRef.current = null;
+      clearTimeout(autoPersistTimer.current);
       if (prevPdfUrl.current) {
         URL.revokeObjectURL(prevPdfUrl.current);
         prevPdfUrl.current = null;
@@ -118,8 +128,10 @@ export default function Editor({
       // Capture thumbnail after successful compilation
       if (activeResumeId) {
         // Use a small delay to ensure the PDF is rendered in the viewer
-        setTimeout(() => {
-          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.3).catch(err => {
+        clearTimeout(thumbnailTimerRef.current);
+        thumbnailTimerRef.current = setTimeout(() => {
+          thumbnailTimerRef.current = null;
+          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.4).catch(err => {
             console.error('Failed to capture thumbnail:', err);
           });
         }, 100);
@@ -138,6 +150,29 @@ export default function Editor({
     debounceTimer.current = setTimeout(() => compile(resumeData, settings), DEBOUNCE_MS);
     return () => clearTimeout(debounceTimer.current);
   }, [resumeData, settings, autoCompile, compile]);
+
+  // ── Auto-save edited content & settings to localStorage ─────────────────
+  useEffect(() => {
+    if (!activeResumeId || typeof onAutoSave !== 'function') return undefined;
+    const prev = prevPersistContextRef.current;
+    if (
+      !hasInitializedAutoPersist.current ||
+      prev.resumeId !== activeResumeId ||
+      prev.externalSyncTick !== externalSyncTick
+    ) {
+      hasInitializedAutoPersist.current = true;
+      prevPersistContextRef.current = { resumeId: activeResumeId, externalSyncTick };
+      clearTimeout(autoPersistTimer.current);
+      return undefined;
+    }
+
+    clearTimeout(autoPersistTimer.current);
+    autoPersistTimer.current = setTimeout(() => {
+      autoPersistTimer.current = null;
+      onAutoSave(activeResumeId, resumeData, settings);
+    }, 800);
+    return () => clearTimeout(autoPersistTimer.current);
+  }, [activeResumeId, resumeData, settings, externalSyncTick, onAutoSave]);
 
   // ── Auto-save version snapshots ────────────────────────────────────────────
   useEffect(() => {

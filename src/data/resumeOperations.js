@@ -1,5 +1,6 @@
 import { uid, defaultResumeData, defaultSettings } from './defaultData.js';
 import { VALID_TEMPLATE_IDS, getTemplateDefaults } from '../latex/templates.js';
+import { sanitizeLatexNumber } from '../latex/utils.js';
 
 export const VALID_SECTION_TYPES = [
   'education',
@@ -174,13 +175,12 @@ export function normalizeSettings(settings = {}, fallbackTemplate = 'jakes') {
   }
   return {
     ...clone(defaultSettings),
-    fontSize: asString(src.fontSize ?? ''),
-    marginTop: asString(src.marginTop ?? ''),
-    marginBottom: asString(src.marginBottom ?? ''),
-    marginLeft: asString(src.marginLeft ?? ''),
-    marginRight: asString(src.marginRight ?? ''),
-    deedyColumnRatio: asString(src.deedyColumnRatio ?? ''),
-    deedySectionSpacing: asString(src.deedySectionSpacing ?? ''),
+    fontSize: sanitizeLatexNumber(src.fontSize, ''),
+    marginTop: sanitizeLatexNumber(src.marginTop, ''),
+    marginBottom: sanitizeLatexNumber(src.marginBottom, ''),
+    marginLeft: sanitizeLatexNumber(src.marginLeft, ''),
+    marginRight: sanitizeLatexNumber(src.marginRight, ''),
+    deedySectionSpacing: sanitizeLatexNumber(src.deedySectionSpacing, ''),
     template: templateCandidate,
   };
 }
@@ -495,7 +495,6 @@ export function getRessieJsonSchema() {
           marginBottom: { type: 'string' },
           marginLeft: { type: 'string' },
           marginRight: { type: 'string' },
-          deedyColumnRatio: { type: 'string' },
           deedySectionSpacing: { type: 'string' },
         },
       },

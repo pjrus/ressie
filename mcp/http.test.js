@@ -72,11 +72,18 @@ async function readSseUntil(reader, predicate, timeoutMs = 4000) {
 }
 
 describe('createRessieHttpServer', () => {
-  it('refuses non-loopback host unless explicitly overridden', async () => {
+  it('always refuses non-loopback hosts even if allowNonLoopback is passed', async () => {
     const store = new RessieStore({ filePath: null });
     const skills = await loadSkills(SKILLS_DIR, { strict: true });
     await assert.rejects(
-      () => createRessieHttpServer({ store, skills, host: '0.0.0.0', port: 0 }),
+      () =>
+        createRessieHttpServer({
+          store,
+          skills,
+          host: '0.0.0.0',
+          port: 0,
+          allowNonLoopback: true,
+        }),
       /Refusing to bind non-loopback host/
     );
   });
@@ -246,6 +253,33 @@ describe('createRessieHttpServer', () => {
     } finally {
       sseAbort.abort();
       await client.close().catch(() => {});
+      await httpServer.close();
+    }
+  });
+
+  it('handles OPTIONS /mcp preflight with required MCP CORS headers', async () => {
+    const store = new RessieStore({ filePath: null });
+    const skills = await loadSkills(SKILLS_DIR, { strict: true });
+    const httpServer = await createRessieHttpServer({ store, skills, host: '127.0.0.1', port: 0 });
+    try {
+      const res = await rawHttpRequest({
+        port: httpServer.port,
+        method: 'OPTIONS',
+        reqPath: '/mcp',
+        headers: {
+          Host: `127.0.0.1:${httpServer.port}`,
+          Origin: 'http://localhost:5173',
+        },
+      });
+      assert.equal(res.status, 204);
+      assert.equal(res.headers['access-control-allow-origin'], 'http://localhost:5173');
+      const allowHeaders = String(res.headers['access-control-allow-headers'] || '');
+      for (const h of ['Mcp-Method', 'Mcp-Name', 'Accept', 'Mcp-Protocol-Version']) {
+        assert.ok(allowHeaders.includes(h), `Expected Allow-Headers to include ${h}`);
+      }
+      const exposeHeaders = String(res.headers['access-control-expose-headers'] || '');
+      assert.ok(exposeHeaders.includes('Mcp-Protocol-Version'));
+    } finally {
       await httpServer.close();
     }
   });

@@ -1,33 +1,41 @@
-import html2canvas from 'html2canvas';
 import { loadResumesList, saveResumesList } from './storageManager';
 
+const THUMBNAIL_MAX_WIDTH = 240;
+
 /**
- * Captures the PDF viewer as a low-quality thumbnail image
+ * Captures the rendered PDF page canvas as a compact JPEG thumbnail.
+ * Scales down directly from react-pdf's existing <canvas> without heavy DOM capture libs.
  * @param {React.RefObject} pdfViewerRef - Reference to the PdfViewer container
- * @param {number} quality - Canvas quality (0-1, default 0.3 for low quality)
- * @returns {Promise<string>} Base64 data URL of the thumbnail, or null if capture fails
+ * @param {number} quality - JPEG quality (0-1, default 0.4)
+ * @returns {Promise<string|null>} Base64 data URL of the thumbnail, or null if unavailable
  */
-export async function capturePdfThumbnail(pdfViewerRef, quality = 0.3) {
+export async function capturePdfThumbnail(pdfViewerRef, quality = 0.4) {
   try {
-    if (!pdfViewerRef?.current) {
-      console.warn('PdfViewer ref is not available for thumbnail capture');
+    if (typeof document === 'undefined' || !pdfViewerRef?.current) {
       return null;
     }
 
-    const element = pdfViewerRef.current;
+    const sourceCanvas = pdfViewerRef.current.querySelector('canvas');
+    if (!sourceCanvas || sourceCanvas.width <= 0 || sourceCanvas.height <= 0) {
+      return null;
+    }
 
-    // Capture the PDF viewer element with low quality
-    const canvas = await html2canvas(element, {
-      allowTaint: true,
-      useCORS: true,
-      logging: false,
-      scale: 1, // 1x scale to reduce size
-      backgroundColor: '#ffffff',
-    });
+    const scale = Math.min(1, THUMBNAIL_MAX_WIDTH / sourceCanvas.width);
+    const width = Math.max(1, Math.round(sourceCanvas.width * scale));
+    const height = Math.max(1, Math.round(sourceCanvas.height * scale));
 
-    // Convert to JPEG with low quality to reduce file size
-    const base64Data = canvas.toDataURL('image/jpeg', quality);
-    return base64Data;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = width;
+    outCanvas.height = height;
+
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(sourceCanvas, 0, 0, width, height);
+
+    return outCanvas.toDataURL('image/jpeg', quality);
   } catch (error) {
     console.error('Failed to capture PDF thumbnail:', error);
     return null;
@@ -44,12 +52,11 @@ export function saveThumbnail(resumeId, base64Data) {
     if (!base64Data) return;
 
     const resumes = loadResumesList();
-    const resumeIndex = resumes.findIndex(r => r.id === resumeId);
+    const resumeIndex = resumes.findIndex((r) => r.id === resumeId);
 
     if (resumeIndex !== -1) {
       resumes[resumeIndex].thumbnail = base64Data;
       saveResumesList(resumes);
-      console.log(`Thumbnail saved for resume ${resumeId}`);
     }
   } catch (error) {
     console.error('Failed to save thumbnail:', error);
@@ -60,10 +67,10 @@ export function saveThumbnail(resumeId, base64Data) {
  * Captures and saves a thumbnail in one operation
  * @param {React.RefObject} pdfViewerRef - Reference to the PdfViewer container
  * @param {string} resumeId - The resume ID
- * @param {number} quality - Canvas quality (0-1)
+ * @param {number} quality - JPEG quality (0-1)
  * @returns {Promise<boolean>} True if successful, false otherwise
  */
-export async function captureAndSaveThumbnail(pdfViewerRef, resumeId, quality = 0.3) {
+export async function captureAndSaveThumbnail(pdfViewerRef, resumeId, quality = 0.4) {
   try {
     const base64Data = await capturePdfThumbnail(pdfViewerRef, quality);
     if (base64Data) {

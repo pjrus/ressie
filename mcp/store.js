@@ -227,6 +227,7 @@ export class RessieStore {
   #filePath;
   #resumes = new Map();
   #revision = 0;
+  #lastFileSig = null;
   #listeners = new Set();
   #queue = Promise.resolve();
 
@@ -240,6 +241,10 @@ export class RessieStore {
 
   get revision() {
     return this.#revision;
+  }
+
+  get size() {
+    return this.#resumes.size;
   }
 
   subscribe(listener) {
@@ -287,6 +292,85 @@ export class RessieStore {
     };
   }
 
+  async #statFileSig() {
+    if (!this.#filePath) return null;
+    try {
+      const stat = await fs.stat(this.#filePath);
+      return `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async #readFromDisk() {
+    if (!this.#filePath) return false;
+    let sig;
+    try {
+      const stat = await fs.stat(this.#filePath);
+      sig = `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        const hadData = this.#resumes.size > 0 || this.#lastFileSig !== null;
+        this.#resumes = new Map();
+        this.#lastFileSig = null;
+        return hadData;
+      }
+      throw err;
+    }
+
+    let raw;
+    try {
+      raw = await fs.readFile(this.#filePath, 'utf8');
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        const hadData = this.#resumes.size > 0 || this.#lastFileSig !== null;
+        this.#resumes = new Map();
+        this.#lastFileSig = null;
+        return hadData;
+      }
+      throw err;
+    }
+
+    if (!raw.trim()) {
+      this.#resumes = new Map();
+      this.#lastFileSig = sig;
+      return true;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      throw new StoreValidationError(`Corrupted JSON in store file ${this.#filePath}: ${err.message}`);
+    }
+    this.#applyParsedBackup(parsed);
+    this.#lastFileSig = sig;
+    return true;
+  }
+
+  async #reloadIfDiskChanged() {
+    if (!this.#filePath) return false;
+    const diskSig = await this.#statFileSig();
+    if (diskSig === null) {
+      if (this.#lastFileSig === null) return false;
+      this.#resumes = new Map();
+      this.#lastFileSig = null;
+      this.#revision += 1;
+      return true;
+    }
+    if (diskSig === this.#lastFileSig) return false;
+    const prevMap = this.#resumes;
+    try {
+      await this.#readFromDisk();
+      this.#revision += 1;
+      return true;
+    } catch (err) {
+      this.#resumes = prevMap;
+      throw err;
+    }
+  }
+
   async #persist() {
     if (!this.#filePath) return;
     const dir = path.dirname(this.#filePath);
@@ -299,6 +383,7 @@ export class RessieStore {
     try {
       await fs.writeFile(tmpPath, payload, 'utf8');
       await fs.rename(tmpPath, this.#filePath);
+      this.#lastFileSig = await this.#statFileSig();
     } catch (err) {
       await fs.unlink(tmpPath).catch(() => {});
       throw err;
@@ -327,28 +412,18 @@ export class RessieStore {
       if (!this.#filePath) {
         return this.getSnapshot();
       }
-      let raw;
-      try {
-        raw = await fs.readFile(this.#filePath, 'utf8');
-      } catch (err) {
-        if (err && err.code === 'ENOENT') {
-          this.#resumes = new Map();
-          return this.getSnapshot();
-        }
-        throw err;
-      }
-      if (!raw.trim()) {
-        this.#resumes = new Map();
-        return this.getSnapshot();
-      }
-      let parsed;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (err) {
-        throw new StoreValidationError(`Corrupted JSON in store file ${this.#filePath}: ${err.message}`);
-      }
-      this.#applyParsedBackup(parsed);
+      await this.#readFromDisk();
       return this.getSnapshot();
+    });
+  }
+
+  async refreshFromDisk({ emitIfChanged = false } = {}) {
+    return this.#enqueue(async () => {
+      const changed = await this.#reloadIfDiskChanged();
+      if (changed && emitIfChanged) {
+        this.#emit('external_change', null);
+      }
+      return { changed, revision: this.#revision };
     });
   }
 
@@ -361,6 +436,7 @@ export class RessieStore {
 
   async replaceFromBackup(backupObj) {
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const previous = this.#resumes;
       try {
         this.#applyParsedBackup(backupObj);
@@ -429,6 +505,7 @@ export class RessieStore {
 
   async createResume({ name, template, tags, data, settings } = {}) {
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const tpl = template ?? settings?.template ?? defaultSettings.template;
       assertValidTemplate(tpl);
       if (template !== undefined && settings?.template !== undefined && template !== settings.template) {
@@ -478,6 +555,7 @@ export class RessieStore {
 
   async #mutateResume(id, kind, mutator) {
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const current = this.#requireResume(id);
       const draft = clone(current);
       let extra;
@@ -667,6 +745,7 @@ export class RessieStore {
 
   async duplicateResume(id, { name, tags } = {}) {
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const source = this.#requireResume(id);
       const existingIds = new Set(this.#resumes.keys());
       const newId = generateUniqueId(existingIds);
@@ -715,6 +794,7 @@ export class RessieStore {
     }
 
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const existing = this.#requireResume(id);
       this.#resumes.delete(id);
       try {
@@ -786,8 +866,26 @@ export class RessieStore {
       if (!target) {
         throw new StoreNotFoundError(`Version "${versionId}" not found for resume "${id}"`, 'version');
       }
-      draft.data = normalizeResumeData(target.data);
-      draft.settings = normalizeSettings(target.settings, draft.settings.template);
+      const nextData = normalizeResumeData(target.data);
+      const nextSettings = normalizeSettings(target.settings, draft.settings.template);
+      const currentSnapshot = JSON.stringify({ data: draft.data, settings: draft.settings });
+      const targetSnapshot = JSON.stringify({ data: nextData, settings: nextSettings });
+      if (currentSnapshot !== targetSnapshot) {
+        const versionIds = new Set(draft.versions.map((v) => v.versionId));
+        draft.versions.push({
+          versionId: generateUniqueId(versionIds),
+          timestamp: Date.now(),
+          label: 'Before restore',
+          isManual: false,
+          data: clone(draft.data),
+          settings: clone(draft.settings),
+        });
+        if (draft.versions.length > MAX_VERSIONS) {
+          draft.versions = draft.versions.slice(-MAX_VERSIONS);
+        }
+      }
+      draft.data = nextData;
+      draft.settings = nextSettings;
       draft.metadata.template = draft.settings.template;
       draft.metadata.lastEditedAt = Date.now();
     });
@@ -829,6 +927,7 @@ export class RessieStore {
     }
 
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const existingIds = new Set(this.#resumes.keys());
       const normalized = normalizeStoredResume(jsonObj, existingIds, { preserveId: false });
       const now = Date.now();
@@ -883,6 +982,7 @@ export class RessieStore {
     }
 
     return this.#enqueue(async () => {
+      await this.#reloadIfDiskChanged();
       const snapshotBefore = this.#resumes;
       const working = new Map(this.#resumes);
       const existingIds = new Set(working.keys());

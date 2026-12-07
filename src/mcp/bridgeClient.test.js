@@ -11,6 +11,8 @@ import {
   pushBridgeState,
   applyBridgeBackupToLocalStorage,
   subscribeBridgeEvents,
+  mergeBridgeBackups,
+  createBridgeSyncController,
 } from './bridgeClient.js';
 
 function createMemoryStorage() {
@@ -294,5 +296,253 @@ describe('bridgeClient', () => {
     // Events emitted after unsubscribe are ignored
     instance.emit('store_updated', JSON.stringify({ revision: 4 }));
     assert.equal(events.length, 3);
+  });
+
+  it('merges local and remote backups non-destructively with thumbnail preservation and 20-version cap', () => {
+    const mkResume = (id, name, lastEditedAt, { thumbnail, versions } = {}) => ({
+      metadata: {
+        id,
+        name,
+        template: 'jakes',
+        tags: [],
+        pinned: false,
+        archived: false,
+        createdAt: 100,
+        lastEditedAt,
+        ...(thumbnail ? { thumbnail } : {}),
+      },
+      data: { header: { name }, sections: [] },
+      settings: { template: 'jakes' },
+      ...(versions ? { versions } : {}),
+    });
+
+    const localVersions = Array.from({ length: 12 }, (_, i) => ({
+      versionId: `v-${i + 1}`,
+      timestamp: (i + 1) * 100,
+      label: `Local ${i + 1}`,
+      isManual: true,
+    }));
+    const remoteVersions = [
+      { versionId: 'v-12', timestamp: 1200, label: 'Remote Shared 12', isManual: true },
+      ...Array.from({ length: 11 }, (_, i) => ({
+        versionId: `vr-${i + 1}`,
+        timestamp: 2000 + i * 100,
+        label: `Remote ${i + 1}`,
+        isManual: false,
+      })),
+    ];
+
+    const localBackup = {
+      version: '1.0',
+      exportedAt: '2026-01-01T00:00:00Z',
+      resumes: [
+        mkResume('local-only', 'Local Only', 500),
+        mkResume('shared', 'Old Local Title', 1000, {
+          thumbnail: 'data:image/jpeg;base64,LOCAL_THUMB',
+          versions: localVersions,
+        }),
+      ],
+    };
+
+    const remoteBackup = {
+      version: '1.0',
+      exportedAt: '2026-01-02T00:00:00Z',
+      resumes: [
+        mkResume('shared', 'Newer Remote Title', 5000, {
+          versions: remoteVersions,
+        }),
+        mkResume('remote-only', 'Remote Only', 3000),
+      ],
+    };
+
+    const merged = mergeBridgeBackups(localBackup, remoteBackup);
+    assert.deepEqual(
+      merged.resumes.map((r) => r.metadata.id),
+      ['local-only', 'shared', 'remote-only']
+    );
+    const shared = merged.resumes.find((r) => r.metadata.id === 'shared');
+    assert.equal(shared.metadata.name, 'Newer Remote Title');
+    assert.equal(shared.metadata.thumbnail, 'data:image/jpeg;base64,LOCAL_THUMB');
+    // 12 + 12 - 1 shared v-12 = 23 unique -> capped at newest 20 sorted ascending
+    assert.equal(shared.versions.length, 20);
+    assert.equal(shared.versions[0].versionId, 'v-4');
+    assert.equal(shared.versions[19].versionId, 'vr-11');
+  });
+
+  it('pre-validates backup entries atomically before mutating storage on partial failure', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(
+      'ressie:resumes',
+      JSON.stringify([{ id: 'keep-me', name: 'Safe Existing', template: 'jakes' }])
+    );
+    storage.setItem(
+      'ressie:resume:keep-me',
+      JSON.stringify({ data: { header: { name: 'Safe Existing' }, sections: [] }, settings: { template: 'jakes' } })
+    );
+
+    const badBackupWithDuplicate = {
+      version: '1.0',
+      exportedAt: '2026-01-01',
+      resumes: [
+        {
+          metadata: { id: 'new-1', name: 'Valid First', template: 'jakes' },
+          data: { header: { name: 'Valid First' }, sections: [] },
+          settings: { template: 'jakes' },
+        },
+        {
+          metadata: { id: 'new-1', name: 'Duplicate Second', template: 'jakes' },
+          data: { header: { name: 'Duplicate Second' }, sections: [] },
+          settings: { template: 'jakes' },
+        },
+      ],
+    };
+
+    assert.throws(
+      () => applyBridgeBackupToLocalStorage(badBackupWithDuplicate, { storage }),
+      /Duplicate resume ID/
+    );
+    assert.equal(storage.getItem('ressie:resume:new-1'), null);
+    assert.deepEqual(JSON.parse(storage.getItem('ressie:resumes')).map((r) => r.id), ['keep-me']);
+    assert.ok(storage.getItem('ressie:resume:keep-me'));
+  });
+
+  it('coordinates connect merge, SSE auto-sync gating, and push-in-flight revision deferral', async () => {
+    const storage = createMemoryStorage();
+    const states = [];
+    const appliedBackups = [];
+    let pushedPayloads = [];
+    let pullCount = 0;
+
+    let remoteState = {
+      revision: 1,
+      updatedAt: '2026-01-01T00:00:00Z',
+      backup: {
+        version: '1.0',
+        exportedAt: '2026-01-01T00:00:00Z',
+        resumes: [
+          {
+            metadata: { id: 'remote-r1', name: 'Remote CV', template: 'jakes', lastEditedAt: 200 },
+            data: { header: { name: 'Remote' }, sections: [] },
+            settings: { template: 'jakes' },
+          },
+        ],
+      },
+    };
+
+    let deferredPutResolve = null;
+    const localResume = {
+      metadata: { id: 'local-r1', name: 'Local CV', template: 'harvard', lastEditedAt: 100 },
+      data: { header: { name: 'Local' }, sections: [] },
+      settings: { template: 'harvard' },
+    };
+
+    class FakeES {
+      static instances = [];
+      constructor(url) {
+        this.url = url;
+        this.listeners = new Map();
+        FakeES.instances.push(this);
+      }
+      addEventListener(type, fn) {
+        this.listeners.set(type, fn);
+      }
+      removeEventListener(type) {
+        this.listeners.delete(type);
+      }
+      emit(type, payload) {
+        this.listeners.get(type)?.({ data: payload ? JSON.stringify(payload) : undefined });
+      }
+      close() {}
+    }
+
+    const fetchImpl = async (url, init = {}) => {
+      if (url.endsWith('/health')) {
+        return { ok: true, json: async () => ({ status: 'ok' }) };
+      }
+      if (url.endsWith('/bridge/state') && init.method === 'GET') {
+        pullCount += 1;
+        return { ok: true, json: async () => remoteState };
+      }
+      if (url.endsWith('/bridge/state') && init.method === 'PUT') {
+        const body = JSON.parse(init.body);
+        pushedPayloads.push(body);
+        if (deferredPutResolve === 'WAIT') {
+          return new Promise((resolve) => {
+            deferredPutResolve = (resPayload) =>
+              resolve({ ok: true, json: async () => resPayload });
+          });
+        }
+        remoteState = {
+          revision: remoteState.revision + 1,
+          updatedAt: '2026-01-02T00:00:00Z',
+          backup: body,
+        };
+        return { ok: true, json: async () => ({ revision: remoteState.revision }) };
+      }
+      throw new Error(`Unexpected fetch: ${init.method} ${url}`);
+    };
+
+    const controller = createBridgeSyncController({
+      storage,
+      loadLocalBackup: () => ({
+        version: '1.0',
+        exportedAt: '2026-01-01T00:00:00Z',
+        resumes: [localResume],
+      }),
+      applyLocalBackup: (backup) => appliedBackups.push(backup),
+      onStateChange: (s) => states.push(s),
+      fetchImpl,
+      EventSourceImpl: FakeES,
+    });
+
+    // 1. Connect merges local + remote without losing either
+    const connectRes = await controller.connect('http://127.0.0.1:3333');
+    assert.equal(connectRes.ok, true);
+    assert.equal(connectRes.revision, 2);
+    assert.equal(pushedPayloads.length, 1);
+    assert.deepEqual(
+      pushedPayloads[0].resumes.map((r) => r.metadata.id),
+      ['local-r1', 'remote-r1']
+    );
+    assert.deepEqual(
+      appliedBackups[0].resumes.map((r) => r.metadata.id),
+      ['local-r1', 'remote-r1']
+    );
+
+    const es = FakeES.instances[0];
+    es.emit('connected', { revision: 2 });
+
+    // 2. While push() is in-flight (returning rev 3), an SSE store_updated at rev 5
+    //    must wait until push completes, then trigger a deferred pull.
+    const pullsBeforeInFlight = pullCount;
+    deferredPutResolve = 'WAIT';
+    const pushPromise = controller.push({
+      source: 'manual',
+      backupOverride: {
+        version: '1.0',
+        exportedAt: '2026-01-02T00:00:00Z',
+        resumes: [localResume],
+      },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    es.emit('store_updated', { revision: 5 });
+    assert.equal(pullCount, pullsBeforeInFlight, 'Must not pull while PUT is in flight');
+
+    remoteState = {
+      ...remoteState,
+      revision: 5,
+    };
+    deferredPutResolve({ revision: 3 });
+    await pushPromise;
+    assert.equal(pullCount, pullsBeforeInFlight + 1);
+    assert.equal(controller.getState().revision, 5);
+
+    // 3. When autoSync is disabled, SSE updates revision without pulling
+    controller.toggleAutoSync(false);
+    es.emit('store_updated', { revision: 7 });
+    assert.equal(pullCount, pullsBeforeInFlight + 1);
+    assert.equal(controller.getState().revision, 7);
+
+    controller.destroy();
   });
 });

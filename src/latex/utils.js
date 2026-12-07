@@ -1,5 +1,12 @@
 // Shared LaTeX utilities used by all template builders
 
+// Sanitize numeric LaTeX setting values (e.g. fontSize, margins, spacing)
+// to prevent LaTeX command injection or malformed unit suffixes.
+export const sanitizeLatexNumber = (value, fallback = '') => {
+  const trimmed = String(value ?? '').trim();
+  return /^\d+(?:\.\d+)?$/.test(trimmed) ? trimmed : fallback;
+};
+
 // Escape LaTeX special characters in plain text
 export const esc = (s = '') =>
   String(s).replace(/[\\{}\$%#&_^~]/g, (c) => ({

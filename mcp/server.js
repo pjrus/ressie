@@ -21,6 +21,7 @@ import {
   getRessieJsonSchema,
   validateResumeJSON,
 } from './store.js';
+import { LOCAL_MCP_TOOL_BY_NAME } from '../src/mcp/toolCatalog.js';
 
 export const SERVER_INFO = {
   name: 'ressie-mcp',
@@ -89,7 +90,6 @@ const SettingsSchema = z.object({
   marginBottom: z.string(),
   marginLeft: z.string(),
   marginRight: z.string(),
-  deedyColumnRatio: z.string(),
   deedySectionSpacing: z.string(),
 });
 
@@ -100,7 +100,6 @@ const SettingsPatchSchema = z.object({
   marginBottom: z.string().optional().describe('Bottom margin in inches.'),
   marginLeft: z.string().optional().describe('Left margin in inches.'),
   marginRight: z.string().optional().describe('Right margin in inches.'),
-  deedyColumnRatio: z.string().optional().describe('Deedy column ratio (e.g. "0.34,0.66").'),
   deedySectionSpacing: z.string().optional().describe('Deedy section spacing in pt (e.g. "8").'),
 });
 
@@ -202,7 +201,7 @@ function toolError(message) {
   };
 }
 
-function readResumeOrThrowProtocol(store, rawId, uri) {
+async function readResumeOrThrowProtocol(store, rawId, uri) {
   let decodedId;
   try {
     decodedId = decodeURIComponent(String(rawId ?? ''));
@@ -220,6 +219,7 @@ function readResumeOrThrowProtocol(store, rawId, uri) {
     );
   }
   try {
+    await store.refreshFromDisk();
     return store.getResume(decodedId);
   } catch (err) {
     if (err instanceof StoreNotFoundError) {
@@ -232,10 +232,24 @@ function readResumeOrThrowProtocol(store, rawId, uri) {
   }
 }
 
+function toolMeta(name) {
+  const spec = LOCAL_MCP_TOOL_BY_NAME[name];
+  return {
+    title: spec.title,
+    description: spec.description,
+    annotations: {
+      readOnlyHint: spec.readOnly,
+      destructiveHint: spec.destructive,
+      idempotentHint: spec.idempotent,
+      openWorldHint: false,
+    },
+  };
+}
+
 /**
  * Creates a configured McpServer wired to a RessieStore and optional SEP-2640 SkillCatalog.
  */
-export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
+export function createRessieMcpServer({ store, skills, era } = {}) {
   if (!store) {
     throw new TypeError('createRessieMcpServer requires a store');
   }
@@ -275,15 +289,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
     });
   }
 
-  const emitMutated = (kind, resumeId) => {
-    onMutate?.({
-      kind,
-      resumeId: resumeId ?? null,
-      revision: store.revision,
-      uris: getAffectedResourceUris(resumeId),
-    });
-  };
-
   async function runTool(fn) {
     try {
       return await fn();
@@ -297,8 +302,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_list_resumes',
     {
-      title: 'List Resumes',
-      description: 'List saved Ressie resumes with summary metrics, filtering by archive status, tag, or search query.',
+      ...toolMeta('ressie_list_resumes'),
       inputSchema: z.object({
         filter: z.enum(['active', 'archived', 'all']).optional().describe("Filter by archive state (default: 'active')."),
         tag: z.string().optional().describe('Filter by exact tag name.'),
@@ -310,14 +314,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         revision: z.number(),
         resumes: z.array(ResumeSummarySchema),
       }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
-    async (args) => runTool(() => {
+    async (args) => runTool(async () => {
+      await store.refreshFromDisk();
       const resumes = store.listResumes(args);
       return toolSuccess({
         count: resumes.length,
@@ -330,8 +329,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_get_resume',
     {
-      title: 'Get Resume',
-      description: 'Read a complete Ressie resume by ID, with optional version checkpoints and compiled LaTeX source.',
+      ...toolMeta('ressie_get_resume'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         includeVersions: z.boolean().optional().describe('Include saved version checkpoints (default: false).'),
@@ -343,14 +341,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         versions: z.array(VersionFullSchema).optional(),
         latex: z.string().optional(),
       }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
-    async ({ id, includeVersions = false, includeLatex = false }) => runTool(() => {
+    async ({ id, includeVersions = false, includeLatex = false }) => runTool(async () => {
+      await store.refreshFromDisk();
       const full = store.getResume(id);
       const out = {
         resume: pickResumeCore(full),
@@ -365,8 +358,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_create_resume',
     {
-      title: 'Create Resume',
-      description: 'Create a new Ressie resume with optional template, tags, structured content, and layout settings.',
+      ...toolMeta('ressie_create_resume'),
       inputSchema: z.object({
         name: z.string().optional().describe('Display name for the resume (auto-generated if omitted).'),
         template: TemplateIdSchema.optional().describe("LaTeX template: 'jakes' | 'awesomecv' | 'deedy' | 'harvard' (default: 'jakes')."),
@@ -380,16 +372,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         resume: FullResumeSchema,
         summary: ResumeSummarySchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async (args) => runTool(async () => {
       const created = await store.createResume(args);
-      emitMutated('created', created.metadata.id);
       return toolSuccess({
         id: created.metadata.id,
         revision: store.revision,
@@ -402,8 +387,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_update_resume_meta',
     {
-      title: 'Update Resume Metadata',
-      description: 'Update a resume’s display name, tags, pinned flag, or archived status.',
+      ...toolMeta('ressie_update_resume_meta'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         name: z.string().optional().describe('New display name.'),
@@ -416,16 +400,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         revision: z.number(),
         metadata: MetadataSchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     async ({ id, ...patch }) => runTool(async () => {
       const updated = await store.updateResumeMeta(id, patch);
-      emitMutated('updated', id);
       return toolSuccess({
         id,
         revision: store.revision,
@@ -437,8 +414,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_update_header',
     {
-      title: 'Update Resume Header',
-      description: 'Partially update contact header fields (name, phone, email, linkedin, website) for a resume.',
+      ...toolMeta('ressie_update_header'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         name: z.string().optional().describe('Candidate full name.'),
@@ -452,16 +428,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         revision: z.number(),
         header: HeaderSchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     async ({ id, ...patch }) => runTool(async () => {
       const updated = await store.updateHeader(id, patch);
-      emitMutated('updated', id);
       return toolSuccess({
         id,
         revision: store.revision,
@@ -473,8 +442,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_update_settings',
     {
-      title: 'Update Resume Settings',
-      description: 'Update template selection, font size, margins, and Deedy layout settings for a resume.',
+      ...toolMeta('ressie_update_settings'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         template: TemplateIdSchema.optional().describe("Target template: 'jakes' | 'awesomecv' | 'deedy' | 'harvard'."),
@@ -483,7 +451,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         marginBottom: z.string().optional().describe('Bottom margin in inches.'),
         marginLeft: z.string().optional().describe('Left margin in inches.'),
         marginRight: z.string().optional().describe('Right margin in inches.'),
-        deedyColumnRatio: z.string().optional().describe('Deedy column ratio (e.g. "0.34,0.66").'),
         deedySectionSpacing: z.string().optional().describe('Deedy section spacing in pt.'),
         applyTemplateDefaults: z.boolean().optional().describe('Apply defaults for the newly selected template before applying overrides.'),
       }),
@@ -492,16 +459,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         revision: z.number(),
         settings: SettingsSchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     async ({ id, applyTemplateDefaults = false, ...patch }) => runTool(async () => {
       const updated = await store.updateSettings(id, patch, { applyDefaults: applyTemplateDefaults });
-      emitMutated('updated', id);
       return toolSuccess({
         id,
         revision: store.revision,
@@ -513,8 +473,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_manage_section',
     {
-      title: 'Manage Resume Section',
-      description: 'Add, update, remove, or reorder sections in a Ressie resume.',
+      ...toolMeta('ressie_manage_section'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         action: z.enum(['add', 'update', 'remove', 'reorder']).describe("Section operation: 'add', 'update', 'remove', or 'reorder'."),
@@ -533,16 +492,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         removedSectionId: z.string().optional(),
         sections: z.array(SectionSummarySchema),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ id, ...args }) => runTool(async () => {
       const res = await store.manageSection(id, args);
-      emitMutated('updated', id);
       const summary = summarizeResume(res.resume);
       const out = {
         id,
@@ -559,8 +511,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_manage_entry',
     {
-      title: 'Manage Section Entry',
-      description: 'Add, update, or remove a single entry inside a resume section.',
+      ...toolMeta('ressie_manage_entry'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         action: z.enum(['add', 'update', 'remove']).describe("Entry operation: 'add', 'update', or 'remove'."),
@@ -578,16 +529,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         removedEntryId: z.string().optional(),
         section: SectionSchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ id, ...args }) => runTool(async () => {
       const res = await store.manageEntry(id, args);
-      emitMutated('updated', id);
       const out = {
         id,
         action: args.action,
@@ -604,8 +548,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_replace_resume_content',
     {
-      title: 'Replace Resume Content',
-      description: 'Replace full structured content (and optionally settings) for a resume. Auto-saves a safety checkpoint before replacing unless skipSafetyCheckpoint is true.',
+      ...toolMeta('ressie_replace_resume_content'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         data: ResumeDataInputSchema.describe('Complete replacement header + sections structure.'),
@@ -620,12 +563,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         summary: ResumeSummarySchema,
         resume: FullResumeSchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     async ({ id, data, settings, safetyLabel, skipSafetyCheckpoint = false }) => runTool(async () => {
       const res = await store.replaceResumeContent(id, {
@@ -634,7 +571,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         safetyLabel: safetyLabel ?? 'Before MCP bulk update',
         skipSafetyCheckpoint,
       });
-      emitMutated('updated', id);
       return toolSuccess({
         id,
         revision: store.revision,
@@ -648,8 +584,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_duplicate_resume',
     {
-      title: 'Duplicate Resume',
-      description: 'Clone an existing resume into a new independent resume for job tailoring or experimentation.',
+      ...toolMeta('ressie_duplicate_resume'),
       inputSchema: z.object({
         id: z.string().describe('Source resume ID.'),
         name: z.string().optional().describe('Name for the duplicate (defaults to "<Source Name> (Copy)").'),
@@ -662,16 +597,9 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         resume: FullResumeSchema,
         summary: ResumeSummarySchema,
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ id, name, tags }) => runTool(async () => {
       const duplicated = await store.duplicateResume(id, { name, tags });
-      emitMutated('created', duplicated.metadata.id);
       return toolSuccess({
         sourceId: id,
         id: duplicated.metadata.id,
@@ -685,8 +613,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_delete_resume',
     {
-      title: 'Delete or Archive Resume',
-      description: 'Archive a resume by default (recoverable), or permanently delete it when permanent: true AND confirm: true.',
+      ...toolMeta('ressie_delete_resume'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         permanent: z.boolean().optional().describe('If false (default), archives the resume. If true, permanently deletes it (requires confirm: true).'),
@@ -699,12 +626,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         archived: z.boolean().optional(),
         deleted: z.boolean().optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ id, permanent = false, confirm = false }) => runTool(async () => {
       if (permanent && confirm !== true) {
@@ -713,7 +634,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         );
       }
       const res = await store.deleteResume(id, { permanent });
-      emitMutated(res.action, id);
       return toolSuccess({
         ...res,
         revision: store.revision,
@@ -724,8 +644,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_manage_versions',
     {
-      title: 'Manage Resume Versions',
-      description: 'List, save, rename, restore, or delete version checkpoints for a resume (max 20 checkpoints retained).',
+      ...toolMeta('ressie_manage_versions'),
       inputSchema: z.object({
         id: z.string().describe('Resume ID.'),
         action: z.enum(['list', 'save', 'rename', 'restore', 'delete']).describe("Version operation: 'list', 'save', 'rename', 'restore', or 'delete'."),
@@ -742,16 +661,11 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         restoredVersionId: z.string().optional(),
         deletedVersionId: z.string().optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ id, action, versionId, label, isManual = true }) => runTool(async () => {
       switch (action) {
         case 'list': {
+          await store.refreshFromDisk();
           const versions = store.listVersions(id).map(toVersionMeta);
           return toolSuccess({
             id,
@@ -762,7 +676,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         }
         case 'save': {
           const saved = await store.saveCheckpoint(id, label, isManual);
-          emitMutated('version_saved', id);
           return toolSuccess({
             id,
             action,
@@ -772,7 +685,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         }
         case 'rename': {
           const renamed = await store.renameCheckpoint(id, versionId, label);
-          emitMutated('version_renamed', id);
           return toolSuccess({
             id,
             action,
@@ -782,7 +694,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         }
         case 'restore': {
           const restored = await store.restoreCheckpoint(id, versionId);
-          emitMutated('version_restored', id);
           return toolSuccess({
             id,
             action,
@@ -792,7 +703,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         }
         case 'delete': {
           await store.deleteCheckpoint(id, versionId);
-          emitMutated('version_deleted', id);
           return toolSuccess({
             id,
             action,
@@ -807,8 +717,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_generate_latex',
     {
-      title: 'Generate LaTeX Source',
-      description: 'Compile a stored resume (by ID) or inline resume data into a complete LaTeX (.tex) document using Ressie’s template builders.',
+      ...toolMeta('ressie_generate_latex'),
       inputSchema: z.object({
         id: z.string().optional().describe('Resume ID to compile (optional if data is provided).'),
         template: TemplateIdSchema.optional().describe('Optional template override for compilation without modifying the stored resume.'),
@@ -822,20 +731,15 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         lineCount: z.number(),
         charCount: z.number(),
       }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
-    async ({ id, template, data, settings }) => runTool(() => {
+    async ({ id, template, data, settings }) => runTool(async () => {
       if (!id && !data) {
         return toolError('Either id or data must be provided to ressie_generate_latex.');
       }
       let targetData;
       let targetSettings;
       if (id) {
+        await store.refreshFromDisk();
         const resume = store.getResume(id);
         targetData = data
           ? normalizeResumeData({
@@ -873,8 +777,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerTool(
     'ressie_import_export',
     {
-      title: 'Import, Export & Validate Resumes',
-      description: 'Validate, import, or export single Ressie resume JSON or full Ressie 1.0 backup JSON.',
+      ...toolMeta('ressie_import_export'),
       inputSchema: z.object({
         action: z.enum(['validate', 'import_resume', 'export_resume', 'import_backup', 'export_backup']).describe('Import/export/validate action.'),
         id: z.string().optional().describe("Resume ID (required for 'export_resume')."),
@@ -893,12 +796,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         importedIds: z.array(z.string()).optional(),
         payload: z.record(z.string(), z.unknown()).optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     async ({ action, id, json, payloadType, skipVersions = false, replace = false }) => runTool(async () => {
       switch (action) {
@@ -916,7 +813,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         case 'import_resume': {
           if (!json) return toolError('json payload is required for import_resume');
           const created = await store.importResume(json);
-          emitMutated('created', created.metadata.id);
           return toolSuccess({
             action,
             revision: store.revision,
@@ -926,6 +822,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
         }
         case 'export_resume': {
           if (!id) return toolError('id is required for export_resume');
+          await store.refreshFromDisk();
           const exported = store.exportResume(id);
           return toolSuccess({
             action,
@@ -940,7 +837,6 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
           if (!result.success) {
             return toolError(result.errors.join('; ') || result.message);
           }
-          emitMutated(replace ? 'backup_replaced' : 'backup_imported', null);
           return toolSuccess({
             action,
             revision: store.revision,
@@ -950,6 +846,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
           });
         }
         case 'export_backup': {
+          await store.refreshFromDisk();
           const backup = store.exportBackup();
           return toolSuccess({
             action,
@@ -1029,6 +926,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
     async (uri) => {
+      await store.refreshFromDisk();
       const resumes = store.listResumes({ filter: 'all' });
       return {
         contents: [
@@ -1050,22 +948,28 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
     }
   );
 
-  const listIds = () => store.listResumes({ filter: 'all' }).map((r) => r.id);
+  const listIds = async () => {
+    await store.refreshFromDisk();
+    return store.listResumes({ filter: 'all' }).map((r) => r.id);
+  };
 
   server.registerResource(
     'ressie-resume-detail',
     new ResourceTemplate('ressie://resumes/{id}', {
-      list: async () => ({
-        resources: store.listResumes({ filter: 'all' }).map((r) => ({
-          uri: `ressie://resumes/${r.id}`,
-          name: r.name,
-          title: r.name,
-          description: `${r.template} resume (${r.sectionCount} sections, ${r.entryCount} entries)`,
-          mimeType: 'application/json',
-        })),
-      }),
+      list: async () => {
+        await store.refreshFromDisk();
+        return {
+          resources: store.listResumes({ filter: 'all' }).map((r) => ({
+            uri: `ressie://resumes/${r.id}`,
+            name: r.name,
+            title: r.name,
+            description: `${r.template} resume (${r.sectionCount} sections, ${r.entryCount} entries)`,
+            mimeType: 'application/json',
+          })),
+        };
+      },
       complete: {
-        id: async (value) => listIds().filter((id) => id.startsWith(value)),
+        id: async (value) => (await listIds()).filter((id) => id.startsWith(value)),
       },
     }),
     {
@@ -1075,7 +979,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
     async (uri, variables) => {
-      const full = readResumeOrThrowProtocol(store, variables.id, uri);
+      const full = await readResumeOrThrowProtocol(store, variables.id, uri);
       return {
         contents: [
           {
@@ -1098,17 +1002,20 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerResource(
     'ressie-resume-latex',
     new ResourceTemplate('ressie://resumes/{id}/latex', {
-      list: async () => ({
-        resources: store.listResumes({ filter: 'all' }).map((r) => ({
-          uri: `ressie://resumes/${r.id}/latex`,
-          name: `${r.name} (LaTeX)`,
-          title: `${r.name} LaTeX`,
-          description: `Compiled ${r.template} LaTeX source for ${r.name}`,
-          mimeType: 'text/x-tex',
-        })),
-      }),
+      list: async () => {
+        await store.refreshFromDisk();
+        return {
+          resources: store.listResumes({ filter: 'all' }).map((r) => ({
+            uri: `ressie://resumes/${r.id}/latex`,
+            name: `${r.name} (LaTeX)`,
+            title: `${r.name} LaTeX`,
+            description: `Compiled ${r.template} LaTeX source for ${r.name}`,
+            mimeType: 'text/x-tex',
+          })),
+        };
+      },
       complete: {
-        id: async (value) => listIds().filter((id) => id.startsWith(value)),
+        id: async (value) => (await listIds()).filter((id) => id.startsWith(value)),
       },
     }),
     {
@@ -1118,7 +1025,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
     async (uri, variables) => {
-      const full = readResumeOrThrowProtocol(store, variables.id, uri);
+      const full = await readResumeOrThrowProtocol(store, variables.id, uri);
       const tex = buildResumeLaTeX(full.data, full.settings);
       return {
         contents: [
@@ -1135,17 +1042,20 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
   server.registerResource(
     'ressie-resume-versions',
     new ResourceTemplate('ressie://resumes/{id}/versions', {
-      list: async () => ({
-        resources: store.listResumes({ filter: 'all' }).map((r) => ({
-          uri: `ressie://resumes/${r.id}/versions`,
-          name: `${r.name} (Versions)`,
-          title: `${r.name} Version History`,
-          description: `Saved version checkpoints (${r.versionCount}) for ${r.name}`,
-          mimeType: 'application/json',
-        })),
-      }),
+      list: async () => {
+        await store.refreshFromDisk();
+        return {
+          resources: store.listResumes({ filter: 'all' }).map((r) => ({
+            uri: `ressie://resumes/${r.id}/versions`,
+            name: `${r.name} (Versions)`,
+            title: `${r.name} Version History`,
+            description: `Saved version checkpoints (${r.versionCount}) for ${r.name}`,
+            mimeType: 'application/json',
+          })),
+        };
+      },
       complete: {
-        id: async (value) => listIds().filter((id) => id.startsWith(value)),
+        id: async (value) => (await listIds()).filter((id) => id.startsWith(value)),
       },
     }),
     {
@@ -1155,7 +1065,7 @@ export function createRessieMcpServer({ store, skills, era, onMutate } = {}) {
       cacheHint: { ttlMs: 0, cacheScope: 'private' },
     },
     async (uri, variables) => {
-      const full = readResumeOrThrowProtocol(store, variables.id, uri);
+      const full = await readResumeOrThrowProtocol(store, variables.id, uri);
       return {
         contents: [
           {

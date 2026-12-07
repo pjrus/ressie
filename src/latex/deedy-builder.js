@@ -1,11 +1,11 @@
-import { esc, escHref, hrefUrl, formatDateRange } from './utils.js';
+import { esc, escHref, hrefUrl, formatDateRange, sanitizeLatexNumber } from './utils.js';
 
 function makePreamble(settings = {}) {
-  const fontSize = settings.fontSize || '10';
-  const marginTop = settings.marginTop || '0.6';
-  const marginBottom = settings.marginBottom || '0.6';
-  const marginLeft = settings.marginLeft || '0.65';
-  const marginRight = settings.marginRight || '0.65';
+  const fontSize = sanitizeLatexNumber(settings.fontSize, '10');
+  const marginTop = sanitizeLatexNumber(settings.marginTop, '0.6');
+  const marginBottom = sanitizeLatexNumber(settings.marginBottom, '0.6');
+  const marginLeft = sanitizeLatexNumber(settings.marginLeft, '0.65');
+  const marginRight = sanitizeLatexNumber(settings.marginRight, '0.65');
 
   return `%% Deedy-inspired resume (single-column, modern-deedy-style)
 \\documentclass[${fontSize}pt,letterpaper]{article}
@@ -188,7 +188,7 @@ export function buildDeedyResume(data, settings = {}) {
   const preamble = makePreamble(settings);
   const header = buildHeader(data.header || {});
   const body = buildSectionOrder(data);
-  const sectionSpacing = settings.deedySectionSpacing || '8';
+  const sectionSpacing = sanitizeLatexNumber(settings.deedySectionSpacing, '8');
 
   return `${preamble}
 \\begin{document}

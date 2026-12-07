@@ -4,6 +4,7 @@ import {
   WEBMCP_TOOL_SPECS,
   detectWebMcpTarget,
   registerRessieWebMcpTools,
+  createRessieBrowserController,
 } from './webMcp.js';
 import {
   normalizeResumeData,
@@ -469,5 +470,96 @@ describe('webMcp', () => {
     assert.equal(noActiveErr.isError, true);
     assert.ok(noActiveErr.structuredContent.error);
     assert.equal(JSON.parse(noActiveErr.content[0].text).error, noActiveErr.structuredContent.error);
+  });
+
+  it('createRessieBrowserController flushes active unsaved edits before switching resumes and applies template defaults', () => {
+    const records = new Map([
+      [
+        'r1',
+        {
+          metadata: { id: 'r1', name: 'First', template: 'jakes' },
+          data: normalizeResumeData({ header: { name: 'Initial Name' }, sections: [] }),
+          settings: normalizeSettings({ template: 'jakes' }, 'jakes'),
+        },
+      ],
+      [
+        'r2',
+        {
+          metadata: { id: 'r2', name: 'Second', template: 'harvard' },
+          data: normalizeResumeData({ header: { name: 'Second Author' }, sections: [] }),
+          settings: normalizeSettings({ template: 'harvard' }, 'harvard'),
+        },
+      ],
+    ]);
+
+    let state = {
+      view: 'editor',
+      activeResumeId: 'r1',
+      // Simulate unsaved typing in React state not yet written back to storage
+      resumeData: normalizeResumeData({ header: { name: 'Typed Unsaved' }, sections: [] }),
+      settings: records.get('r1').settings,
+      resumesList: Array.from(records.values()).map((r) => ({ ...r.metadata })),
+    };
+
+    let flushCalls = 0;
+    let seq = 2;
+
+    const controller = createRessieBrowserController({
+      getState: () => state,
+      setState: (patch) => {
+        state = { ...state, ...patch };
+      },
+      loadResumesList: () => Array.from(records.values()).map((r) => ({ ...r.metadata })),
+      loadResume: (id) => {
+        const rec = records.get(id);
+        return rec ? { data: rec.data, settings: rec.settings } : null;
+      },
+      saveResume: (id, data, settings) => {
+        const rec = records.get(id);
+        if (rec) {
+          rec.data = data;
+          rec.settings = settings;
+          rec.metadata.template = settings.template;
+        }
+      },
+      createResumeRecord: ({ name, template, data, settings }) => {
+        const id = `r${++seq}`;
+        const metadata = { id, name, template };
+        const rec = {
+          metadata,
+          data: data || normalizeResumeData({}),
+          settings: settings || normalizeSettings({ template }, template),
+        };
+        records.set(id, rec);
+        return { id, metadata, data: rec.data, settings: rec.settings };
+      },
+      setLastActiveResumeId: () => {},
+      loadVersions: () => [],
+      saveVersion: () => null,
+      flushActiveResume: () => {
+        flushCalls += 1;
+        if (state.view === 'editor' && state.activeResumeId) {
+          const rec = records.get(state.activeResumeId);
+          if (rec) {
+            rec.data = state.resumeData;
+            rec.settings = state.settings;
+          }
+        }
+      },
+    });
+
+    // Opening r2 must flush r1's unsaved header to storage first
+    const opened = controller.openResume('r2');
+    assert.equal(flushCalls, 1);
+    assert.equal(records.get('r1').data.header.name, 'Typed Unsaved');
+    assert.equal(opened.activeResumeId, 'r2');
+    assert.equal(state.resumeData.header.name, 'Second Author');
+
+    // Creating a Deedy resume applies Deedy defaults cleanly without deedyColumnRatio
+    const created = controller.createResume({ name: 'Deedy Draft', template: 'deedy' });
+    assert.equal(created.settings.template, 'deedy');
+    assert.equal(created.settings.fontSize, '10');
+    assert.equal(created.settings.deedySectionSpacing, '8');
+    assert.equal(created.settings.deedyColumnRatio, undefined);
   });
 });

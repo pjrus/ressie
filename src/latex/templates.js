@@ -29,7 +29,7 @@ export const TEMPLATES = {
   deedy: {
     id: 'deedy',
     label: 'Deedy Resume',
-    description: 'Two-column compact technical resume with configurable column ratio and section spacing.',
+    description: 'Compact modern technical resume with configurable margins and section spacing.',
     build: buildDeedyResume,
     defaults: {
       fontSize: '10',
@@ -37,7 +37,6 @@ export const TEMPLATES = {
       marginBottom: '0.6',
       marginLeft: '0.65',
       marginRight: '0.65',
-      deedyColumnRatio: '0.34,0.66',
       deedySectionSpacing: '8',
     },
   },

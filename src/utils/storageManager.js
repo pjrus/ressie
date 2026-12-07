@@ -5,6 +5,7 @@
 
 import { loadVersions } from './versionManager.js';
 import { uid } from '../data/defaultData.js';
+import { VALID_TEMPLATE_IDS } from '../latex/templates.js';
 
 const STORAGE_KEYS = {
   RESUMES_LIST: 'ressie:resumes',
@@ -307,9 +308,8 @@ export function validateResumeJSON(obj, type = 'single') {
       if (!obj.metadata.template) {
         errors.push('metadata.template is required');
       }
-      const validTemplates = ['jakes', 'awesomecv', 'deedy', 'harvard'];
-      if (!validTemplates.includes(obj.metadata.template)) {
-        errors.push(`metadata.template must be one of: ${validTemplates.join(', ')}`);
+      if (!VALID_TEMPLATE_IDS.includes(obj.metadata.template)) {
+        errors.push(`metadata.template must be one of: ${VALID_TEMPLATE_IDS.join(', ')}`);
       }
     }
 
@@ -334,8 +334,11 @@ export function validateResumeJSON(obj, type = 'single') {
       errors.push('resumes must be an array');
     } else {
       obj.resumes.forEach((resume, idx) => {
-        if (!resume.metadata || !resume.data || !resume.settings) {
-          errors.push(`Resume ${idx}: missing required fields (metadata, data, settings)`);
+        const itemValidation = validateResumeJSON(resume, 'single');
+        if (!itemValidation.isValid) {
+          for (const errMsg of itemValidation.errors) {
+            errors.push(`Resume ${idx}: ${errMsg}`);
+          }
         }
       });
     }
@@ -450,14 +453,11 @@ export function exportFullBackup() {
 /**
  * Import entire backup, restoring all resumes and version history
  * @param {Object} backupData - Parsed backup JSON
- * @param {Object} options - {skipVersions: false, overwriteExisting: false}
+ * @param {Object} options - {skipVersions: false}
  * @returns {Object} {success: boolean, message: string, importedCount: number, errors: string[]}
  */
 export function importFullBackup(backupData, options = {}) {
-  const {
-    skipVersions = false,
-    overwriteExisting = false, // Not implemented yet, reserved for future
-  } = options;
+  const { skipVersions = false } = options;
 
   const result = {
     success: false,

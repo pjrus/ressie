@@ -1,5 +1,19 @@
-import { VALID_SECTION_TYPES, summarizeResume } from '../data/resumeOperations.js';
-import { VALID_TEMPLATE_IDS } from '../latex/templates.js';
+import {
+  VALID_SECTION_TYPES,
+  summarizeResume,
+  normalizeResumeData,
+  normalizeSettings,
+  patchHeader,
+  addSectionToData,
+  updateSectionInData,
+  removeSectionFromData,
+  reorderSectionsInData,
+  addEntryToSection,
+  updateEntryInSection,
+  removeEntryFromSection,
+  applySettingsPatch,
+} from '../data/resumeOperations.js';
+import { VALID_TEMPLATE_IDS, getTemplateDefaults, buildResumeLaTeX } from '../latex/templates.js';
 
 const HEADER_FIELDS = ['name', 'phone', 'email', 'linkedin', 'website'];
 const SETTINGS_FIELDS = [
@@ -9,7 +23,6 @@ const SETTINGS_FIELDS = [
   'marginBottom',
   'marginLeft',
   'marginRight',
-  'deedyColumnRatio',
   'deedySectionSpacing',
 ];
 
@@ -273,7 +286,6 @@ export const WEBMCP_TOOL_SPECS = [
         marginBottom: { type: 'string' },
         marginLeft: { type: 'string' },
         marginRight: { type: 'string' },
-        deedyColumnRatio: { type: 'string' },
         deedySectionSpacing: { type: 'string' },
         applyTemplateDefaults: {
           type: 'boolean',
@@ -762,5 +774,328 @@ export function registerRessieWebMcpTools(controller, { target, doc, nav } = {})
     apiSource,
     registeredTools,
     unregister,
+  };
+}
+
+/**
+ * Create a standalone, testable WebMCP browser controller from thin storage and
+ * UI state adapters. Flushes active editor state to storage before switching or
+ * reading non-active resumes so unsaved typing is never lost or clobbered.
+ */
+export function createRessieBrowserController({
+  getState,
+  setState,
+  loadResumesList,
+  loadResume,
+  saveResume,
+  createResumeRecord,
+  setLastActiveResumeId,
+  loadVersions,
+  saveVersion,
+  flushActiveResume,
+  onScheduleBridgePush,
+  onExternalSyncTick,
+}) {
+  if (typeof getState !== 'function' || typeof setState !== 'function') {
+    throw new Error('createRessieBrowserController requires getState and setState adapters');
+  }
+
+  const refreshList = () => {
+    const list = typeof loadResumesList === 'function' ? loadResumesList() : [];
+    setState({ resumesList: list });
+    return list;
+  };
+
+  const commitActiveEdit = (updater) => {
+    const live = getState();
+    if (!live.activeResumeId || live.view === 'dashboard') {
+      throw new Error(
+        'No resume is currently open in the editor. Use ressie_open_resume or ressie_create_resume first.'
+      );
+    }
+
+    const baseData = normalizeResumeData(live.resumeData || {});
+    const baseSettings = normalizeSettings(
+      live.settings || {},
+      live.settings?.template || 'jakes'
+    );
+    const { nextData, nextSettings, result } = updater({
+      activeResumeId: live.activeResumeId,
+      data: baseData,
+      settings: baseSettings,
+    });
+
+    saveResume(live.activeResumeId, nextData, nextSettings);
+    const nextList = typeof loadResumesList === 'function' ? loadResumesList() : live.resumesList;
+    setState({
+      resumeData: nextData,
+      settings: nextSettings,
+      resumesList: nextList,
+    });
+    onScheduleBridgePush?.();
+    return result;
+  };
+
+  return {
+    refreshFromStorage() {
+      return refreshList();
+    },
+
+    getState() {
+      const live = getState();
+      return {
+        view: live.view,
+        activeResumeId: live.activeResumeId,
+        resumeData: live.resumeData,
+        settings: live.settings,
+        resumesList: live.resumesList || [],
+        versions:
+          live.activeResumeId && typeof loadVersions === 'function'
+            ? loadVersions(live.activeResumeId)
+            : [],
+      };
+    },
+
+    getResume(id) {
+      flushActiveResume?.();
+      const live = getState();
+      const list = typeof loadResumesList === 'function' ? loadResumesList() : live.resumesList || [];
+      const metadata = list.find((r) => r.id === id) || null;
+      const loaded = loadResume?.(id);
+      if (!loaded) return null;
+      const template = loaded.settings?.template || metadata?.template || 'jakes';
+      return {
+        metadata,
+        data: normalizeResumeData(loaded.data),
+        settings: normalizeSettings(loaded.settings, template),
+        versions: typeof loadVersions === 'function' ? loadVersions(id) : [],
+      };
+    },
+
+    openResume(id) {
+      flushActiveResume?.();
+      const loaded = loadResume?.(id);
+      if (!loaded) return null;
+      const list = refreshList();
+      const metadata = list.find((r) => r.id === id) || {
+        id,
+        name: 'Untitled Resume',
+        template: loaded.settings?.template || 'jakes',
+      };
+      const data = normalizeResumeData(loaded.data);
+      const settings = normalizeSettings(
+        loaded.settings,
+        loaded.settings?.template || metadata.template || 'jakes'
+      );
+
+      setLastActiveResumeId?.(id);
+      setState({
+        view: 'editor',
+        activeResumeId: id,
+        resumeData: data,
+        settings,
+        resumesList: list,
+      });
+      onExternalSyncTick?.();
+      return {
+        view: 'editor',
+        activeResumeId: id,
+        metadata,
+        data,
+        settings,
+      };
+    },
+
+    createResume({ name = '', template = 'jakes', openInEditor = true, data, settings } = {}) {
+      if (!VALID_TEMPLATE_IDS.includes(template)) {
+        throw new Error(
+          `Invalid template "${template}". Must be one of: ${VALID_TEMPLATE_IDS.join(', ')}`
+        );
+      }
+      if (openInEditor) {
+        flushActiveResume?.();
+      }
+      const normalizedData = data ? normalizeResumeData(data) : undefined;
+      const finalSettings = normalizeSettings(
+        {
+          ...getTemplateDefaults(template),
+          ...(settings || {}),
+          template,
+        },
+        template
+      );
+      const created = createResumeRecord({
+        name: name || 'Untitled Resume',
+        template,
+        data: normalizedData,
+        settings: finalSettings,
+      });
+      const finalData = normalizedData || normalizeResumeData(created.data || {});
+      const settingsDiffer =
+        JSON.stringify(created.settings || {}) !== JSON.stringify(finalSettings);
+      if (data || settingsDiffer) {
+        saveResume(created.id, finalData, finalSettings);
+      }
+
+      const list = refreshList();
+      const metadata = list.find((r) => r.id === created.id) || created.metadata;
+
+      if (openInEditor) {
+        setLastActiveResumeId?.(created.id);
+        setState({
+          view: 'editor',
+          activeResumeId: created.id,
+          resumeData: finalData,
+          settings: finalSettings,
+          resumesList: list,
+        });
+        onExternalSyncTick?.();
+      }
+
+      onScheduleBridgePush?.();
+      const live = getState();
+      return {
+        id: created.id,
+        view: openInEditor ? 'editor' : live.view,
+        metadata,
+        data: finalData,
+        settings: finalSettings,
+      };
+    },
+
+    updateHeader(patch) {
+      return commitActiveEdit(({ activeResumeId, data, settings }) => {
+        const nextData = patchHeader(data, patch);
+        return {
+          nextData,
+          nextSettings: settings,
+          result: { activeResumeId, header: nextData.header },
+        };
+      });
+    },
+
+    manageSection({ action, sectionId, type, title, entries, index, sectionIds }) {
+      return commitActiveEdit(({ activeResumeId, data, settings }) => {
+        let nextData = data;
+        let section = null;
+        let removed = null;
+        if (action === 'add') {
+          const res = addSectionToData(data, { type, title, entries, index });
+          nextData = res.data;
+          section = res.section;
+        } else if (action === 'update') {
+          const res = updateSectionInData(data, sectionId, { title, entries });
+          nextData = res.data;
+          section = res.section;
+        } else if (action === 'remove') {
+          const res = removeSectionFromData(data, sectionId);
+          nextData = res.data;
+          removed = res.removed;
+        } else if (action === 'reorder') {
+          nextData = reorderSectionsInData(data, sectionIds);
+        }
+        return {
+          nextData,
+          nextSettings: settings,
+          result: {
+            activeResumeId,
+            section,
+            removed,
+            sections: nextData.sections,
+          },
+        };
+      });
+    },
+
+    manageEntry({ action, sectionId, entryId, entry, index }) {
+      return commitActiveEdit(({ activeResumeId, data, settings }) => {
+        let res;
+        if (action === 'add') {
+          res = addEntryToSection(data, sectionId, entry, index);
+        } else if (action === 'update') {
+          res = updateEntryInSection(data, sectionId, entryId, entry);
+        } else if (action === 'remove') {
+          res = removeEntryFromSection(data, sectionId, entryId);
+        }
+        return {
+          nextData: res.data,
+          nextSettings: settings,
+          result: {
+            activeResumeId,
+            entry: res.entry ?? null,
+            removed: res.removed ?? null,
+            section: res.section,
+          },
+        };
+      });
+    },
+
+    updateSettings(patch, { applyDefaults = true } = {}) {
+      return commitActiveEdit(({ activeResumeId, data, settings }) => {
+        const nextSettings = applySettingsPatch(settings, patch, { applyDefaults });
+        return {
+          nextData: data,
+          nextSettings,
+          result: { activeResumeId, settings: nextSettings },
+        };
+      });
+    },
+
+    saveCheckpoint(label = '') {
+      flushActiveResume?.();
+      const live = getState();
+      if (!live.activeResumeId || live.view === 'dashboard') {
+        throw new Error('No resume is currently open in the editor.');
+      }
+      saveResume(live.activeResumeId, live.resumeData, live.settings);
+      const version = saveVersion?.(
+        live.activeResumeId,
+        live.resumeData,
+        live.settings,
+        label,
+        true
+      );
+      onExternalSyncTick?.();
+      onScheduleBridgePush?.();
+      return { activeResumeId: live.activeResumeId, version };
+    },
+
+    generateLatex({ resumeId, template } = {}) {
+      flushActiveResume?.();
+      const live = getState();
+      const targetId = resumeId || live.activeResumeId;
+      if (!targetId) {
+        throw new Error('No resume is open and no resumeId was specified');
+      }
+
+      let targetData;
+      let targetSettings;
+      if (targetId === live.activeResumeId && live.view === 'editor' && live.resumeData) {
+        targetData = normalizeResumeData(live.resumeData);
+        targetSettings = normalizeSettings(
+          live.settings || {},
+          live.settings?.template || 'jakes'
+        );
+      } else {
+        const loaded = loadResume?.(targetId);
+        if (!loaded) {
+          throw new Error(`Resume not found: "${targetId}"`);
+        }
+        targetData = normalizeResumeData(loaded.data);
+        targetSettings = normalizeSettings(
+          loaded.settings,
+          loaded.settings?.template || 'jakes'
+        );
+      }
+
+      const effectiveSettings = template
+        ? normalizeSettings({ ...targetSettings, template }, template)
+        : targetSettings;
+      return {
+        resumeId: targetId,
+        template: effectiveSettings.template,
+        latex: buildResumeLaTeX(targetData, effectiveSettings),
+      };
+    },
   };
 }

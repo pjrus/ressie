@@ -28,7 +28,7 @@ describe('templates registry', () => {
   it('exposes all four templates with labels, defaults, and LaTeX compilation', () => {
     assert.deepEqual(VALID_TEMPLATE_IDS, ['jakes', 'awesomecv', 'deedy', 'harvard']);
     assert.equal(TEMPLATE_LABELS.jakes, "Jake's Resume");
-    assert.equal(getTemplateDefaults('deedy').deedyColumnRatio, '0.34,0.66');
+    assert.equal(getTemplateDefaults('deedy').deedySectionSpacing, '8');
 
     const sample = normalizeResumeData({
       header: { name: 'Grace Hopper', email: 'grace@example.com' },
@@ -143,7 +143,7 @@ describe('resumeOperations', () => {
     const nextSettings = applySettingsPatch({ template: 'jakes', fontSize: '11' }, { template: 'deedy' }, { applyDefaults: true });
     assert.equal(nextSettings.template, 'deedy');
     assert.equal(nextSettings.fontSize, '10');
-    assert.equal(nextSettings.deedyColumnRatio, '0.34,0.66');
+    assert.equal(nextSettings.deedySectionSpacing, '8');
 
     const data = normalizeResumeData({
       header: { name: 'Linus Torvalds' },

@@ -450,7 +450,6 @@ export default function Dashboard({
                           </svg>
                         </button>
                         <QuickActionsMenu
-                          resumeId={resume.id}
                           resume={resume}
                           isOpen={menuOpenId === resume.id}
                           onClose={() => setMenuOpenId(null)}

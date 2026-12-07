@@ -1,12 +1,12 @@
-import { esc, escHref, hrefUrl, formatDateRange } from './utils.js';
+import { esc, escHref, hrefUrl, formatDateRange, sanitizeLatexNumber } from './utils.js';
 
 // ── Preamble (parameterised) ──────────────────────────────────────────────────
 function makePreamble(settings = {}) {
-  const fontSize     = settings.fontSize     || '11';
-  const marginTop    = settings.marginTop    || '0.5';
-  const marginBottom = settings.marginBottom || '0.5';
-  const marginLeft   = settings.marginLeft   || '0.5';
-  const marginRight  = settings.marginRight  || '0.5';
+  const fontSize     = sanitizeLatexNumber(settings.fontSize, '11');
+  const marginTop    = sanitizeLatexNumber(settings.marginTop, '0.5');
+  const marginBottom = sanitizeLatexNumber(settings.marginBottom, '0.5');
+  const marginLeft   = sanitizeLatexNumber(settings.marginLeft, '0.5');
+  const marginRight  = sanitizeLatexNumber(settings.marginRight, '0.5');
 
   return `%-------------------------
 % Resume in Latex

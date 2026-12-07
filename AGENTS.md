@@ -44,6 +44,7 @@ ressie/
     │   ├── blake3-shim.js         # Pure-JS hash() shim for @siglum/engine
     │   └── wasmCompiler.js        # Browser-only WASM compiler queue (uses Vite ?url / ?raw)
     ├── mcp/
+    │   ├── toolCatalog.js         # Shared 14-tool MCP catalog metadata (server + modal UI)
     │   ├── webMcp.js              # Browser-native WebMCP (document.modelContext.registerTool)
     │   ├── webMcp.test.js         # Unit tests for WebMCP registration & tool execution
     │   ├── bridgeClient.js        # Opt-in localhost bridge client (disabled by default)
@@ -51,7 +52,7 @@ ressie/
     ├── utils/
     │   ├── storageManager.js      # localStorage CRUD, legacy migration, JSON import/export
     │   ├── versionManager.js      # Up to 20 auto/manual snapshots per résumé
-    │   └── thumbnailManager.js    # Low-res JPEG preview capture via html2canvas
+    │   └── thumbnailManager.js    # Low-res JPEG preview capture via native <canvas>
     ├── styles/
     │   ├── variables.css          # Source-of-truth CSS custom properties (light & dark)
     │   ├── base.css               # Reset, typography rules, toolbar, buttons
