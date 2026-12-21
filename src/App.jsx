@@ -8,6 +8,7 @@ import {
   createResume,
   loadResume,
   saveResume,
+  updateResumeMeta,
   setLastActiveResumeId,
   getLastActiveResumeId,
   exportFullBackup,
@@ -465,6 +466,19 @@ export default function App() {
     }
   };
 
+  const handleRenameActiveResume = useCallback((nextName) => {
+    const id = liveStateRef.current.activeResumeId;
+    const trimmed = (nextName || '').trim();
+    if (!id || !trimmed) return;
+    updateResumeMeta(id, { name: trimmed });
+    const nextList = loadResumesList();
+    liveStateRef.current = { ...liveStateRef.current, resumesList: nextList };
+    setResumesList(nextList);
+    scheduleBridgeAutoPush();
+  }, [scheduleBridgeAutoPush]);
+
+  const activeResumeMeta = resumesList.find((r) => r.id === activeResumeId) || null;
+
   const badgeState =
     bridgeState.status === 'connected'
       ? 'connected'
@@ -507,6 +521,8 @@ export default function App() {
           externalSyncTick={externalSyncTick}
           isSaving={isSaving}
           activeResumeId={activeResumeId}
+          resumeName={activeResumeMeta?.name || 'Untitled resume'}
+          onRenameResume={handleRenameActiveResume}
           onOpenMcp={() => setShowMcpModal(true)}
           mcpStatus={mcpStatus}
         />

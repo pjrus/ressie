@@ -33,14 +33,17 @@ export default function Editor({
   externalSyncTick = 0,
   isSaving,
   activeResumeId,
+  resumeName = 'Untitled resume',
+  onRenameResume,
   onOpenMcp,
   mcpStatus,
 }) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [status, setStatus] = useState('idle');
   const [errorLog, setErrorLog] = useState('');
+  const [errorCopied, setErrorCopied] = useState(false);
   const [autoCompile, setAutoCompile] = useState(true);
-  const [leftWidth, setLeftWidth] = useState(52); // percent
+  const [leftWidth, setLeftWidth] = useState(50); // percent
   const [saveState, setSaveState] = useState('idle'); // 'idle', 'saving', 'saved', 'error'
   const [saveError, setSaveError] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -49,6 +52,8 @@ export default function Editor({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [versions, setVersions] = useState([]);
   const [historyFeedback, setHistoryFeedback] = useState('');
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(resumeName);
   const isMobile = useMediaQuery('(max-width: 639px)');
 
   const debounceTimer = useRef(null);
@@ -64,6 +69,28 @@ export default function Editor({
   const hasInitializedAutoPersist = useRef(false);
   const prevPersistContextRef = useRef({ resumeId: activeResumeId, externalSyncTick });
   const pdfViewerRef = useRef(null);
+  const titleInputRef = useRef(null);
+
+  useEffect(() => {
+    setTitleDraft(resumeName);
+  }, [resumeName]);
+
+  useEffect(() => {
+    if (editingTitle && titleInputRef.current) {
+      titleInputRef.current.focus();
+      titleInputRef.current.select();
+    }
+  }, [editingTitle]);
+
+  const commitTitleRename = () => {
+    const trimmed = titleDraft.trim();
+    if (trimmed && trimmed !== resumeName && onRenameResume) {
+      onRenameResume(trimmed);
+    } else {
+      setTitleDraft(resumeName);
+    }
+    setEditingTitle(false);
+  };
 
   const refreshVersions = useCallback(() => {
     if (!activeResumeId) return;
@@ -125,16 +152,14 @@ export default function Editor({
       setPdfUrl(url);
       setStatus('ok');
 
-      // Capture thumbnail after successful compilation
       if (activeResumeId) {
-        // Use a small delay to ensure the PDF is rendered in the viewer
         clearTimeout(thumbnailTimerRef.current);
         thumbnailTimerRef.current = setTimeout(() => {
           thumbnailTimerRef.current = null;
-          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.4).catch(err => {
+          captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.4).catch((err) => {
             console.error('Failed to capture thumbnail:', err);
           });
-        }, 100);
+        }, 120);
       }
     } catch (e) {
       if (seq !== compileSeqRef.current) return;
@@ -194,19 +219,24 @@ export default function Editor({
 
   // ── Download .tex ──────────────────────────────────────────────────────────
   const downloadTex = () => {
+    const safeName = (resumeName || 'resume').replace(/[\\/:*?"<>|]/g, '').trim() || 'resume';
     const blob = new Blob([buildResumeLaTeX(resumeData, settings)], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'resume.tex' });
+    const a = Object.assign(document.createElement('a'), { href: url, download: `${safeName}.tex` });
     a.click();
     URL.revokeObjectURL(url);
   };
 
   // ── Download PDF ───────────────────────────────────────────────────────────
   const downloadPdf = async () => {
+    const safeName = (resumeName || 'resume').replace(/[\\/:*?"<>|]/g, '').trim() || 'resume';
     let url = prevPdfUrl.current;
-    if (!url) { await compile(resumeData, settings); url = prevPdfUrl.current; }
+    if (!url) {
+      await compile(resumeData, settings);
+      url = prevPdfUrl.current;
+    }
     if (!url) return;
-    Object.assign(document.createElement('a'), { href: url, download: 'resume.pdf' }).click();
+    Object.assign(document.createElement('a'), { href: url, download: `${safeName}.pdf` }).click();
   };
 
   // ── Resizable divider ──────────────────────────────────────────────────────
@@ -217,7 +247,7 @@ export default function Editor({
     document.body.style.userSelect = 'none';
     const move = (me) => {
       if (!isDragging.current) return;
-      setLeftWidth(Math.min(Math.max((me.clientX / window.innerWidth) * 100, 20), 80));
+      setLeftWidth(Math.min(Math.max((me.clientX / window.innerWidth) * 100, 28), 72));
     };
     const up = () => {
       isDragging.current = false;
@@ -235,12 +265,9 @@ export default function Editor({
   };
 
   const handleBack = async () => {
-    // Trigger a final save before navigating back
     if (onSave) {
       await onSave();
     }
-
-    // Capture final thumbnail before leaving
     if (activeResumeId && pdfUrl) {
       try {
         await captureAndSaveThumbnail(pdfViewerRef, activeResumeId, 0.3);
@@ -248,57 +275,43 @@ export default function Editor({
         console.error('Failed to capture final thumbnail:', err);
       }
     }
-
     onBack();
   };
 
-  const handleSave = async () => {
-    // Clear any existing timer
+  const handleSave = useCallback(async () => {
     if (saveStateTimer.current) {
       clearTimeout(saveStateTimer.current);
     }
 
     try {
-      // Show "Saving…" immediately
       setSaveState('saving');
       setSaveError('');
-
-      // Call the parent save function
       await onSave();
 
-      // Record a manual checkpoint if content has changed since the latest snapshot
       if (activeResumeId && hasContentChanged(activeResumeId, resumeData, settings)) {
         saveVersion(activeResumeId, resumeData, settings, '', true);
         refreshVersions();
       }
 
-      // Show "Saved" briefly
       setSaveState('saved');
-
-      // After 2 seconds, return to idle
       saveStateTimer.current = setTimeout(() => {
         setSaveState('idle');
-      }, 2000);
+      }, 2200);
     } catch (err) {
-      // Show error state
       setSaveState('error');
       setSaveError(err.message || 'Failed to save');
-
-      // Auto-reset after 4 seconds
       saveStateTimer.current = setTimeout(() => {
         setSaveState('idle');
         setSaveError('');
       }, 4000);
     }
-  };
+  }, [activeResumeId, onSave, refreshVersions, resumeData, settings]);
 
   // ── Version history handlers ───────────────────────────────────────────────
   const handleCreateCheckpoint = async (label = '') => {
     if (!activeResumeId) return;
     try {
-      if (onSave) {
-        await onSave();
-      }
+      if (onSave) await onSave();
       const saved = saveVersion(activeResumeId, resumeData, settings, label, true);
       refreshVersions();
       if (saved) {
@@ -355,144 +368,165 @@ export default function Editor({
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
-      if (saveStateTimer.current) {
-        clearTimeout(saveStateTimer.current);
-      }
-      if (autoVersionTimer.current) {
-        clearTimeout(autoVersionTimer.current);
-      }
-      if (historyFeedbackTimer.current) {
-        clearTimeout(historyFeedbackTimer.current);
-      }
+      if (saveStateTimer.current) clearTimeout(saveStateTimer.current);
+      if (autoVersionTimer.current) clearTimeout(autoVersionTimer.current);
+      if (historyFeedbackTimer.current) clearTimeout(historyFeedbackTimer.current);
     };
   }, []);
 
-  // ESC to exit fullscreen or close version history drawer
+  // Keyboard shortcuts: Esc closes overlays, Cmd/Ctrl+S saves, Cmd/Ctrl+Enter compiles
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         setIsFullscreen(false);
         setHistoryOpen(false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSave();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        compile(resumeData, settings);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [compile, handleSave, resumeData, settings]);
+
+  const handleCopyError = () => {
+    if (!errorLog || !navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(errorLog).then(() => {
+      setErrorCopied(true);
+      setTimeout(() => setErrorCopied(false), 1800);
+    }).catch(() => {});
+  };
+
+  // Compute calm single status indicator
+  let statusTone = '';
+  let statusLabel = '';
+  if (saveState === 'error') {
+    statusTone = 'compile-status--error';
+    statusLabel = 'Save failed';
+  } else if (status === 'error') {
+    statusTone = 'compile-status--error';
+    statusLabel = 'Compile error';
+  } else if (status === 'compiling') {
+    statusTone = 'compile-status--working';
+    statusLabel = 'Compiling…';
+  } else if (saveState === 'saving' || isSaving) {
+    statusTone = 'compile-status--working';
+    statusLabel = 'Saving…';
+  } else if (saveState === 'saved') {
+    statusTone = 'compile-status--ok';
+    statusLabel = 'Saved';
+  } else if (status === 'ok') {
+    statusTone = 'compile-status--ok';
+    statusLabel = 'Synced';
+  }
 
   return (
     <>
       {/* ── Toolbar ── */}
-      <div className="toolbar">
+      <header className="toolbar">
         <div className="toolbar-group toolbar-group--left">
-          <button className="btn btn-secondary back-button" onClick={handleBack}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M19 12H5M12 19l-7-7 7-7"/>
+          <button type="button" className="btn btn-ghost back-button" onClick={handleBack} title="Back to drafts">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
-            Back
+            {!isMobile && <span>Drafts</span>}
           </button>
 
+          <div className="toolbar-divider" />
+
+          <div className="toolbar-doc-meta">
+            {editingTitle ? (
+              <input
+                ref={titleInputRef}
+                type="text"
+                className="toolbar-doc-name-input"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                onBlur={commitTitleRename}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitTitleRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setTitleDraft(resumeName);
+                    setEditingTitle(false);
+                  }
+                }}
+                aria-label="Resume name"
+              />
+            ) : (
+              <button
+                type="button"
+                className="toolbar-doc-name"
+                onClick={() => setEditingTitle(true)}
+                title="Click to rename"
+              >
+                {resumeName}
+              </button>
+            )}
+
+            {!isMobile && statusLabel && (
+              <span className={`compile-status ${statusTone}`} role="status" aria-live="polite">
+                <span className="compile-status-dot" aria-hidden="true" />
+                {statusLabel}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="toolbar-group toolbar-group--right">
           {!isMobile && (
             <>
-              <label className="toggle-label compact auto-toggle">
-                <input
-                  type="checkbox"
-                  checked={autoCompile}
-                  onChange={(e) => setAutoCompile(e.target.checked)}
-                />
-                Auto
-              </label>
-
               <button
-                className="btn btn-primary compile-button"
-                onClick={() => compile(resumeData, settings)}
-                disabled={status === 'compiling'}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-                Compile
-              </button>
-
-              <button
-                className={`btn save-button ${
+                type="button"
+                className={`btn btn-secondary save-button ${
                   saveState === 'saving' ? 'btn-saving' :
                   saveState === 'saved' ? 'btn-saved' :
-                  saveState === 'error' ? 'btn-error' :
-                  'btn-success'
+                  saveState === 'error' ? 'btn-error' : ''
                 }`}
                 onClick={handleSave}
                 disabled={saveState === 'saving'}
-                title={saveError || 'Save resume to browser storage'}
+                title={saveError || 'Save draft and checkpoint (Ctrl/Cmd+S)'}
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                  <polyline points="17 21 17 13 7 13 7 21" />
-                  <polyline points="7 3 7 8 15 8" />
-                </svg>
                 <span className="save-button-text">
                   {saveState === 'saving' && 'Saving…'}
-                  {saveState === 'saved' && '✓ Saved'}
-                  {saveState === 'error' && '✗ Failed'}
+                  {saveState === 'saved' && 'Saved'}
+                  {saveState === 'error' && 'Retry save'}
                   {saveState === 'idle' && 'Save'}
                 </span>
               </button>
 
               <button
-                className={`btn btn-secondary history-button ${historyOpen ? 'is-active' : ''}`}
+                type="button"
+                className={`btn btn-ghost history-button ${historyOpen ? 'is-active' : ''}`}
                 onClick={() => setHistoryOpen((o) => !o)}
                 aria-expanded={historyOpen}
-                title="View version history and checkpoints"
+                title="Version history and checkpoints"
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10" />
                   <polyline points="12 6 12 12 16 14" />
                 </svg>
-                History
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="toolbar-divider" />
-
-        <div className="toolbar-group toolbar-group--right">
-          {!isMobile && (
-            <>
-              <button className="btn btn-secondary" onClick={downloadTex}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                Save .tex
+                <span>History</span>
               </button>
 
               <button
-                className="btn btn-export"
-                onClick={downloadPdf}
-                disabled={status === 'compiling'}
+                type="button"
+                className="btn btn-ghost"
+                onClick={downloadTex}
+                title="Download LaTeX source (.tex)"
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-                Export PDF
-              </button>
-
-              <button
-                className="btn btn-secondary"
-                onClick={() => setIsFullscreen(true)}
-                disabled={!pdfUrl}
-                title="View PDF fullscreen"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-                </svg>
-                Full Screen
+                <span>.tex</span>
               </button>
 
               {onOpenMcp && (
                 <button
                   type="button"
-                  className={`btn btn-secondary mcp-trigger-btn ${mcpStatus?.connected ? 'is-connected' : ''}`}
+                  className={`btn btn-ghost mcp-trigger-btn ${mcpStatus?.connected ? 'is-connected' : ''}`}
                   onClick={onOpenMcp}
                   title={mcpStatus?.label || 'MCP & WebMCP Control'}
                 >
@@ -505,37 +539,44 @@ export default function Editor({
                   <span>MCP</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={downloadPdf}
+                disabled={status === 'compiling'}
+                title="Export compiled PDF"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Export PDF</span>
+              </button>
             </>
           )}
 
           {isMobile && (
             <button
+              type="button"
               className="btn btn-secondary"
               onClick={() => setShowPdfOnMobile(!showPdfOnMobile)}
-              title={showPdfOnMobile ? "Show form editor" : "Show PDF preview"}
+              title={showPdfOnMobile ? 'Show editor' : 'Show PDF preview'}
             >
-              {showPdfOnMobile ? (
-                <>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/>
-                  </svg>
-                  Form
-                </>
-              ) : (
-                <>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                  </svg>
-                  PDF
-                </>
-              )}
+              {showPdfOnMobile ? 'Edit' : 'Preview'}
             </button>
           )}
 
-          <button className="theme-toggle theme-toggle--inline" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+          <button
+            type="button"
+            className="theme-toggle theme-toggle--inline"
+            onClick={toggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          >
             {theme === 'dark' ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" />
                 <line x1="12" y1="21" x2="12" y2="23" />
@@ -547,7 +588,7 @@ export default function Editor({
                 <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
               </svg>
             ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
             )}
@@ -555,44 +596,46 @@ export default function Editor({
 
           {isMobile && (
             <button
+              type="button"
               className="btn btn-secondary mobile-menu-btn"
               onClick={() => setDrawerOpen(true)}
               title="More actions"
               aria-label="Open menu"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="3" y1="6" x2="21" y2="6"/>
-                <line x1="3" y1="12" x2="21" y2="12"/>
-                <line x1="3" y1="18" x2="21" y2="18"/>
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
               </svg>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* ── Mobile side drawer ── */}
       {isMobile && drawerOpen && (
         <>
           <div className="mobile-drawer-backdrop" onClick={() => setDrawerOpen(false)} />
-          <div className="mobile-drawer">
+          <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Editor actions">
             <div className="mobile-drawer-header">
               <span>Actions</span>
-              <button className="mobile-drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
+              <button
+                type="button"
+                className="mobile-drawer-close"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close menu"
+              >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
               </button>
             </div>
 
-            <div className="mobile-drawer-section-label">Compile</div>
+            <div className="mobile-drawer-section-label">Preview</div>
 
             <label className="mobile-drawer-item mobile-drawer-toggle">
-              <span className="mobile-drawer-item-label">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                </svg>
-                Auto-compile
-              </span>
+              <span className="mobile-drawer-item-label">Auto-compile</span>
               <input
                 type="checkbox"
                 checked={autoCompile}
@@ -601,32 +644,35 @@ export default function Editor({
             </label>
 
             <button
+              type="button"
               className="mobile-drawer-item"
               onClick={() => { compile(resumeData, settings); setDrawerOpen(false); }}
               disabled={status === 'compiling'}
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              <span className="mobile-drawer-item-label">Compile</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+              <span className="mobile-drawer-item-label">Compile now</span>
             </button>
 
             <div className="mobile-drawer-section-label">File</div>
 
             <button
+              type="button"
               className={`mobile-drawer-item ${saveState === 'saved' ? 'mobile-drawer-item--success' : saveState === 'error' ? 'mobile-drawer-item--error' : ''}`}
               onClick={() => { handleSave(); setDrawerOpen(false); }}
               disabled={saveState === 'saving'}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-                <polyline points="17 21 17 13 7 13 7 21"/>
-                <polyline points="7 3 7 8 15 8"/>
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <polyline points="17 21 17 13 7 13 7 21" />
+                <polyline points="7 3 7 8 15 8" />
               </svg>
               <span className="mobile-drawer-item-label">
-                {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'error' ? '✗ Failed' : 'Save'}
+                {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Retry save' : 'Save'}
               </span>
             </button>
 
             <button
+              type="button"
               className="mobile-drawer-item"
               onClick={() => { setDrawerOpen(false); setHistoryOpen(true); }}
             >
@@ -634,29 +680,31 @@ export default function Editor({
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
-              <span className="mobile-drawer-item-label">Version History</span>
+              <span className="mobile-drawer-item-label">Version history</span>
             </button>
 
             <button
+              type="button"
               className="mobile-drawer-item"
               onClick={() => { downloadTex(); setDrawerOpen(false); }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
               <span className="mobile-drawer-item-label">Download .tex</span>
             </button>
 
             <button
+              type="button"
               className="mobile-drawer-item"
               onClick={() => { downloadPdf(); setDrawerOpen(false); }}
               disabled={status === 'compiling'}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
               </svg>
               <span className="mobile-drawer-item-label">Export PDF</span>
             </button>
@@ -705,18 +753,19 @@ export default function Editor({
 
       {/* ── Fullscreen PDF overlay ── */}
       {isFullscreen && (
-        <div className="pdf-fullscreen-overlay">
+        <div className="pdf-fullscreen-overlay" role="dialog" aria-modal="true" aria-label="Fullscreen PDF Preview">
           <div className="pdf-fullscreen-header">
-            <span className="pdf-fullscreen-title">PDF Preview</span>
+            <span className="pdf-fullscreen-title">{resumeName} — PDF Preview</span>
             <button
+              type="button"
               className="btn btn-secondary pdf-fullscreen-close"
               onClick={() => setIsFullscreen(false)}
               title="Exit fullscreen (Esc)"
             >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
               </svg>
-              Exit Full Screen
+              <span>Exit full screen</span>
             </button>
           </div>
           <div className="pdf-fullscreen-body">
@@ -725,53 +774,130 @@ export default function Editor({
         </div>
       )}
 
-      {/* ── Split layout ── */}
+      {/* ── Split workspace (proof layout: content beside live sheet) ── */}
       <div className="layout">
-        {/* Form pane - show on desktop/tablet or when not showing PDF on mobile */}
         {!isMobile || !showPdfOnMobile ? (
-          <div className="pane" style={{ width: isMobile ? '100%' : `${leftWidth}%` }}>
+          <div className="pane form-pane-shell" style={{ width: isMobile ? '100%' : `${leftWidth}%` }}>
             <div className="editor-pane-header">
-              <div className="pane-label">Resume Editor</div>
-              <select
-                className="template-select template-select--editor"
-                value={settings.template || 'jakes'}
-                onChange={(e) => setSettings((s) => applyTemplateDefaults(s, e.target.value))}
-              >
-                {Object.entries(TEMPLATES).map(([key, { label }]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
-              </select>
+              <div className="pane-label">Content</div>
+              <div className="pane-header-controls">
+                <label htmlFor="editor-template-select" className="pane-header-hint">Template</label>
+                <select
+                  id="editor-template-select"
+                  className="template-select template-select--editor"
+                  value={settings.template || 'jakes'}
+                  onChange={(e) => setSettings((s) => applyTemplateDefaults(s, e.target.value))}
+                >
+                  {Object.entries(TEMPLATES).map(([key, { label }]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
+
             <FormPane
               data={resumeData}
               onChange={setResumeData}
               settings={settings}
               onSettingsChange={setSettings}
             />
+
             {status === 'error' && errorLog && (
-              <div className="error-panel">{errorLog}</div>
+              <div className="error-panel" role="alert">
+                <div className="error-panel-head">
+                  <span className="error-panel-title">LaTeX compile error</span>
+                  <div className="error-panel-actions">
+                    <button
+                      type="button"
+                      className="error-panel-btn"
+                      onClick={handleCopyError}
+                    >
+                      {errorCopied ? 'Copied' : 'Copy log'}
+                    </button>
+                    <button
+                      type="button"
+                      className="error-panel-btn"
+                      onClick={() => setErrorLog('')}
+                      aria-label="Dismiss error log"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+                <pre className="error-panel-log">{errorLog}</pre>
+              </div>
             )}
           </div>
         ) : null}
 
-        {/* Divider - only on desktop/tablet */}
-        {!isMobile && <div className="divider" onMouseDown={onDividerMouseDown} />}
+        {!isMobile && (
+          <div
+            className="divider"
+            onMouseDown={onDividerMouseDown}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize editor and preview panes"
+          />
+        )}
 
-        {/* PDF preview pane - show on desktop/tablet or when showing PDF on mobile */}
         {!isMobile || showPdfOnMobile ? (
           <div className="pane preview-wrap" style={{ width: isMobile ? '100%' : `${100 - leftWidth}%` }}>
             <div className="editor-pane-header">
-              <div className="pane-label">PDF Preview</div>
+              <div className="pane-label">Preview</div>
+              <div className="pane-header-controls">
+                <label className="pane-auto-toggle" title="Automatically recompile after edits">
+                  <input
+                    type="checkbox"
+                    checked={autoCompile}
+                    onChange={(e) => setAutoCompile(e.target.checked)}
+                  />
+                  <span>Auto</span>
+                </label>
+
+                <button
+                  type="button"
+                  className="pane-action-btn"
+                  onClick={() => compile(resumeData, settings)}
+                  disabled={status === 'compiling'}
+                  title="Compile preview now (Ctrl/Cmd+Enter)"
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  <span>{status === 'compiling' ? 'Compiling…' : 'Compile'}</span>
+                </button>
+
+                {!isMobile && (
+                  <button
+                    type="button"
+                    className="pane-icon-btn"
+                    onClick={() => setIsFullscreen(true)}
+                    disabled={!pdfUrl}
+                    title="Full screen preview"
+                    aria-label="Full screen preview"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
+
             {pdfUrl ? (
               <PdfViewer ref={pdfViewerRef} file={pdfUrl} />
             ) : (
               <div className="preview-placeholder">
-                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-                <p>Hit Compile to see preview</p>
+                <div className="preview-placeholder-sheet" aria-hidden="true">
+                  <span className="skeleton-line skeleton-line--head" />
+                  <span className="skeleton-line skeleton-line--sub" />
+                  <span className="skeleton-line" />
+                  <span className="skeleton-line skeleton-line--short" />
+                  <span className="skeleton-line skeleton-line--gap" />
+                  <span className="skeleton-line" />
+                  <span className="skeleton-line" />
+                </div>
+                <p>{status === 'compiling' ? 'Compiling your PDF…' : 'Click Compile to render your PDF'}</p>
               </div>
             )}
           </div>

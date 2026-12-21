@@ -1,46 +1,52 @@
 ---
 name: Ressie
-description: A local-first LaTeX résumé workbench — the ledger of drafts and the sheet on the desk.
+description: A calm, local-first LaTeX résumé workbench — the ledger of drafts and the sheet on the desk.
 colors:
   ultramarine: "#2e35d4"
-  ultramarine-deep: "#242ab4"
-  ultramarine-wash: "#ecedfd"
-  ultramarine-ink: "#262ca8"
-  warm-paper: "#fbfbf9"
+  ultramarine-deep: "#2329b0"
+  ultramarine-wash: "#eceefc"
+  ultramarine-ink: "#252ba8"
+  warm-paper: "#f8f7f4"
   lifted-white: "#ffffff"
-  paper-shade: "#f3f3ef"
-  chrome-shade: "#f5f5f1"
-  ink: "#15171c"
-  muted-slate: "#5f6670"
-  hairline: "#e7e7e1"
-  input-line: "#d6d6ce"
-  brass: "#a96a0b"
-  rust: "#b33a1b"
-  pine: "#276b4e"
+  entry-subtle: "#f3f2ee"
+  desk-shade: "#eceae4"
+  chrome-shade: "#f4f3ef"
+  ink: "#16181d"
+  muted-slate: "#4d5360"
+  hairline: "rgba(22, 24, 29, 0.10)"
+  input-line: "rgba(22, 24, 29, 0.16)"
+  brass: "#9a6108"
+  rust: "#a83418"
+  pine: "#236449"
 typography:
   display:
     fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui"
-    fontSize: "1.5rem"
+    fontSize: "1.625rem"
     fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "-0.018em"
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
   title:
     fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui"
     fontSize: "1.125rem"
     fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "-0.018em"
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
   body:
     fontFamily: "IBM Plex Sans, ui-sans-serif, system-ui"
-    fontSize: "0.8125rem"
+    fontSize: "0.84375rem"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
-    fontSize: "0.625rem"
+    fontFamily: "IBM Plex Sans, ui-sans-serif, system-ui"
+    fontSize: "0.75rem"
     fontWeight: 500
-    lineHeight: 1
-    letterSpacing: "0.09em"
+    lineHeight: 1.25
+    letterSpacing: "normal"
+  mono:
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
+    fontSize: "0.71875rem"
+    fontWeight: 500
+    lineHeight: 1.4
 rounded:
   sm: "0px"
   md: "0px"
@@ -50,29 +56,29 @@ spacing:
   sm: "0.5rem"
   md: "0.75rem"
   lg: "1rem"
-  xl: "2rem"
+  xl: "1.75rem"
 components:
   button-primary:
     backgroundColor: "{colors.ultramarine}"
     textColor: "#ffffff"
     rounded: "{rounded.md}"
-    padding: "0 0.875rem"
-    height: "2.25rem"
+    padding: "0 0.8125rem"
+    height: "2.125rem"
   button-secondary:
     backgroundColor: "{colors.lifted-white}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
-    padding: "0 0.875rem"
-    height: "2.25rem"
+    padding: "0 0.8125rem"
+    height: "2.125rem"
   card:
     backgroundColor: "{colors.lifted-white}"
     rounded: "{rounded.lg}"
     padding: "0.875rem"
   input:
-    backgroundColor: "{colors.warm-paper}"
+    backgroundColor: "{colors.lifted-white}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
-    padding: "0 0.75rem"
+    rounded: "{rounded.sm}"
+    padding: "0.4375rem 0.625rem"
     height: "2.25rem"
 ---
 
@@ -82,115 +88,108 @@ components:
 
 **Creative North Star: "The Ledger & the Sheet"**
 
-Ressie reads as ruled paper, not a dashboard: a faintly warm near-white canvas, square corners without exception, and hairlines doing almost all of the separating that shadows or fills would do elsewhere. Against that quiet field sits exactly one brand colour — a saturated ultramarine — so every appearance of it registers as a decision rather than decoration. This is a workbench someone re-enters daily to revise the same few documents, so the interface stays restrained and a little austere: closer to a well-kept drafting table than a marketing surface.
+Ressie is a calm, local-first LaTeX résumé workbench built for daily revision without visual fatigue. The interface pairs warm drafting paper and square architectural geometry with generous breathing room, ink-alpha hairlines, and readable sentence-case labels. Against that quiet field sits exactly one brand colour — **ultramarine** — so every appearance of it signals a real decision (primary action, selection, active tab, focus ring), never decoration.
 
-The second half of the system is **the sheet**. The right-hand pane holds a compiled PDF page, and that page is the only object in the product that is genuinely physical — so it is the one place a real drop shadow is allowed, describing an actual piece of paper lying on a desk. Everything around it stays flat so the sheet can be the thing that lifts.
+The second half of the system is **the sheet**. In the split editor, the compiled PDF sits on a recessed desk surface (`--bg-overlay`). That page is the one genuinely physical object in the product, so it carries a real ambient drop shadow describing paper lying on a desk. Everything around it stays flat and quiet so the sheet stands out naturally.
 
-The two panes are titled by the same ruled band, which is what makes the split read as two columns of one ledger rather than two unrelated applications bolted together.
-
-Confirmed anti-references: no gradients, no glass or backdrop blur, no decorative shadows or glows, no rounded corners anywhere in the system.
+Confirmed anti-references: no gradients, no glass or backdrop blur, no decorative glows, no nested box-in-box border soup, no screaming all-caps micro-eyebrows on form labels, and no rounded corners anywhere in the system.
 
 **Key characteristics:**
-- One brand colour (ultramarine) on a warm near-white ground; everything else is neutral ink/paper or compile-state colour.
-- Every corner in the system is square — radius tokens exist by name but resolve to zero.
-- Hairline borders (1px, `--border` / `--border-muted`) carry separation that shadow or fill would carry elsewhere.
-- All figures are tabular monospace (IBM Plex Mono); display type is Bricolage Grotesque; interface prose is IBM Plex Sans.
+- Warm drafting paper (`#f8f7f4`) in light mode and calm charcoal slate (`#121418`) in dark mode — never glaring pure black `#000000` or stark white chrome.
+- One brand colour (**ultramarine**) across light and dark modes; pine, brass, and rust strictly report save and compile state.
+- Ink-alpha hairlines (`rgba(22, 24, 29, 0.10)` light / `rgba(240, 241, 244, 0.10)` dark) and tonal surface shifts (`--bg-subtle`) replace harsh opaque borders and nested boxes.
+- Readable sentence-case `IBM Plex Sans` for interface labels, buttons, tabs, and inputs; `Bricolage Grotesque` for headings; `IBM Plex Mono` with tabular numerals reserved strictly for changing figures, timestamps, counts, code, and compile logs.
+- Every corner is square (`--radius-sm/md/lg: 0`), kept as a single reversible token source of truth in `src/styles/variables.css`.
 
 ## Colours
 
-Warm, restrained and almost monochrome at rest. Ultramarine is the only colour that means "brand"; every other hue on screen is reporting a state.
+Warm, restrained, and low-glare at rest. Ultramarine is the only brand hue; every other hue reports state.
 
 ### Primary
-- **Ultramarine** (`#2e35d4`, `--accent`): the sole brand accent — primary buttons, focus rings, active filters, hovered card titles, the resize gutter. Deepens to **`#242ab4`** on hover.
-- **Ultramarine Wash** (`#ecedfd`, `--accent-wash`) / **Ultramarine Ink** (`#262ca8`, `--accent-ink`): the tint-and-ink pairing for selected chips, the chosen template row, and hovered menu items — used wherever a full ultramarine fill would shout.
+- **Ultramarine** (`#2e35d4`, `--accent`): the sole brand accent — primary buttons, focus rings, active filter underlines, hovered card titles, the resize rule, and the active entry's leading focus line. Deepens to **`#2329b0`** on hover.
+- **Ultramarine Wash** (`#eceefc`, `--accent-wash`) / **Ultramarine Ink** (`#252ba8`, `--accent-ink`): subtle tint-and-ink pairing for selected tags, chosen template cards, undo banners, and hovered menu items.
 
 ### Neutral
-- **Warm Paper** (`#fbfbf9`, `--bg-base`): the page canvas, with a faint warm tint so pure-white cards lift off it without a shadow doing the work.
-- **Lifted White** (`#ffffff`, `--bg-surface`): card, panel and popover surfaces — one step whiter than the canvas.
-- **Paper Shade** (`#f3f3ef`, `--bg-overlay`): recessed fills — the preview pane, section headers, muted chips.
-- **Chrome Shade** (`#f5f5f1`, `--navbar-bg`): the toolbar. Chrome recedes below the canvas so content is the thing that lifts.
-- **Ink** (`#15171c`) / **Muted Slate** (`#5f6670`): primary and secondary text.
-- **Hairline** (`#e7e7e1`) / **Input Line** (`#d6d6ce`): the default separator, and a half-step darker rule reserved for form controls so fields read as more defined than static dividers.
+- **Warm Paper** (`#f8f7f4`, `--bg-base`): primary page and form canvas.
+- **Lifted White** (`#ffffff`, `--bg-surface`): cards, section shells, dialogs, inputs, and pane header bands.
+- **Entry Subtle** (`#f3f2ee`, `--bg-subtle`): quiet recessed fill used for entries inside a section card (eliminating nested border clutter), table headers, and modal footers.
+- **Desk Shade** (`#eceae4`, `--bg-overlay`): recessed desk surface behind the compiled PDF sheet and card thumbnails.
+- **Chrome Shade** (`#f4f3ef`, `--navbar-bg`): the top toolbar, recessed one step below pure-white surfaces.
+- **Ink** (`#16181d`, `--tx-primary`), **Secondary** (`#4d5360`, `--tx-secondary`), **Muted** (`#646b78`, `--tx-muted`).
+- **Hairline** (`rgba(22, 24, 29, 0.10)`, `--border`) / **Control Line** (`rgba(22, 24, 29, 0.16)`, `--border-muted`).
 
 ### Status
-Colour outside ultramarine exists only to report the state of a compile:
-- **Brass** (`#a96a0b`): saving / in-flight.
-- **Rust** (`#b33a1b`): the build failed — the error log, its 3px leading rail, and destructive actions.
-- **Pine** (`#276b4e`): saved / compiled.
+Colour outside ultramarine strictly reports state:
+- **Pine** (`#236449` light / `#5fc292` dark): saved / synced / exported.
+- **Brass** (`#9a6108` light / `#e0b052` dark): saving / compiling in-flight.
+- **Rust** (`#a83418` light / `#eb7e57` dark): compile errors, failed saves, and destructive actions (paired with the 3px leading rail on error logs and alerts).
 
 ### Dark mode
-Dark mode inverts rather than dims: the canvas becomes near-black ink (`#0e0f12`), cards lift to `#17191e`, and ultramarine itself shifts lighter and slightly desaturated (`#9095ff`) to hold contrast on a dark ground rather than reusing the light-mode hex at reduced opacity. Brass, rust and pine each get their own lighter dark-mode value for the same reason. Light is the default; dark is taken only when the system explicitly asks for it.
+Dark mode uses calm charcoal slate surfaces (`#121418` base, `#191c22` surface, `#1f232b` subtle entries, `#0d0f13` PDF desk) to avoid harsh pure-black halation. Ultramarine shifts lighter (`#8b93ff` accent with `#444ce0` primary button fill and white button ink) to preserve AA+ contrast cleanly without looking neon.
 
 ### Named rules
-**The Colour Reports, It Doesn't Decorate Rule.** Ultramarine is the only brand signal. Brass, rust and pine exist solely to report compile and save state — never as a second brand colour, never applied for variety. A template name is a category, not a status, so its badge stays neutral. If a new element needs colour and isn't reporting brand identity or a state, it stays neutral.
+**The Colour Reports, It Doesn't Decorate Rule.** Ultramarine marks brand identity, active selection, and primary action (`New resume`, `Export PDF`). Pine, brass, and rust appear only when reporting state — for example, the `Save` button stays a quiet neutral surface at rest and only tints pine/brass/rust during active save feedback.
 
 ## Typography
 
-**Display:** Bricolage Grotesque — every heading, wordmark, card title and section title, pulled in with `-0.018em` tracking so it doesn't run loose.
-**Body:** IBM Plex Sans — all interface prose, inputs, buttons, menu items. Completely neutral.
-**Label / mono:** IBM Plex Mono — reserved for anything that is, functionally, a number or a legend.
-
-### Hierarchy
-- **Display** (600, 24px): empty-state headlines.
-- **Title** (600, 18px / 15px): dialog titles, resume card names, toolbar wordmark.
-- **Body** (400, 13px): all interface prose, inputs, table cells.
-- **Eyebrow** (mono, 500, 10px, uppercase, `0.09em`): field labels, pane labels, section headings, template badges, tag chips, status text.
+- **Display:** `Bricolage Grotesque` — headings, wordmark, draft titles, section titles, and modal titles (`-0.015em` to `-0.025em` tracking).
+- **Body & Labels:** `IBM Plex Sans` — prose (`13.5px`), form labels (`12px`, medium, sentence case), inputs (`13px`), buttons, tabs, badges, and menus.
+- **Mono:** `IBM Plex Mono` (`font-variant-numeric: tabular-nums`) — reserved strictly for dates, page counts, zoom levels, item/version counts, protocol tags, code snippets, and LaTeX compile logs.
 
 ### Named rules
-**The Tabular Numerals Rule.** Every number that can change — dates, page counts, zoom levels, years — is set in IBM Plex Mono with `font-variant-numeric: tabular-nums`, so a column of figures never shifts width as its digits change.
+**The Calm Label Rule.** Form labels, pane headers, filter tabs, and status badges are set in readable sentence-case `IBM Plex Sans` rather than tracked 10px uppercase monospace. Monospace is kept for data that aligns or represents code.
 
-**The Eyebrow Rule.** Anything that labels rather than says something is a mono caps eyebrow. Prose is never uppercased — note that the eyebrow selector is scoped to `.form-group > label` precisely so nested option rows keep reading as sentences.
+**The Tabular Numerals Rule.** Changing numbers — dates, years, page counts, zoom levels, revisions, and filter counts — use tabular `IBM Plex Mono` so controls never shift width as digits change.
 
-## Layout
+## Layout & Workspace Architecture
 
-The dashboard is a single scrolling column at `2rem` page margins: controls, filters, a ruled "recent" list, then the card grid. The editor is a resizable two-pane split — form on the left on warm paper, compiled preview on the right on paper shade — each pane titled by an identical ruled header band, with a 4px gutter between them that turns ultramarine on hover.
+### Dashboard ("Drafts")
+- Single centered scrolling column (`max-width: 1200px`, generous `28px 32px` page padding).
+- Header band pairs the draft count & local-first status with **one** primary action (`New resume`) beside quiet secondary actions (`Import`, `Backup`).
+- Unified underline filter row (`All`, `Pinned`, `Archived` with tabular counts) aligned with search (including inline clear control) and sort dropdown.
+- Full-card clickable draft tiles displaying a desk-framed PDF thumbnail (or minimal typographic sheet placeholder before first compile), crisp single-color pin icon, template label, last-edited date, and inline tag editor. Redundant duplicate "Recent" lists are omitted so the visual grid stays above the fold.
 
-Below `640px` the split stacks, the add-section menu becomes a squared bottom sheet, the toolbar overflow becomes a right-hand drawer, and the recent list turns into a horizontal strip where each entry takes a full hairline box instead of the single rule it carries when stacked.
+### Split Editor ("Proof" Workspace)
+Follows the **edits beside their effect** pattern:
+- **Toolbar (56px):** `Drafts` back button, inline-editable active résumé name (repeating the draft identifier from the dashboard), quiet live status pill (`Compiling…`, `Synced`, `Saved`, `Compile error`), and right-aligned actions with `Export PDF` as the single primary button (`Save`, `History`, `.tex`, `MCP`, `Export PDF`, theme toggle). Keyboard shortcuts: `Ctrl/Cmd+S` to save, `Ctrl/Cmd+Enter` to compile.
+- **Left pane (Content):** Header band with `Content` title and template switcher. Below sit clean white section cards on warm paper. Inside each section, entries use recessed tonal fills (`--bg-subtle`) with a subtle `2px` ultramarine leading line on `:focus-within` instead of heavy nested borders. Every section provides click/keyboard Move Up & Move Down controls alongside drag-and-drop, item counts when collapsed, and a temporary **Undo** banner when deleting a section.
+- **Right pane (Preview):** Header band houses preview controls right next to the sheet (`Auto` toggle, `Compile` button, `Full Screen` button). Below sits the compact page/zoom bar and the physical PDF sheet resting on `--bg-overlay`.
+- **Error panel:** Anchored below the form pane with a 3px rust leading rail, copy-log button, and dismiss action.
+- **Mobile (`< 640px`):** Toolbar narrows cleanly with an `Edit` / `Preview` toggle and slide-over actions drawer; the Add Section menu becomes a squared bottom sheet; inputs bump to `15px` for comfortable touch entry.
 
-## Elevation & depth
+## Elevation & Depth
 
-Mostly flat. Shadow is used sparingly and only where it earns its place.
-
-- **Ambient** (`--shadow-sm`, `0 1px 2px rgb(21 23 28 / 0.05)`): resting state for cards and buttons — barely there next to the hairlines doing the actual separating.
-- **Hover** (`--shadow-md`): a resume card on hover, paired with a 1px lift and a shift to an ultramarine-tinted border. Also the compiled PDF page, which carries it at rest because it is a real sheet.
-- **Overlay** (`--shadow-lg`): dialogs, dropdowns, the quick-actions menu, the mobile sheet and drawer — things that genuinely leave the page's plane.
-
-### Named rule
-**The Earned Shadow Rule.** A resting surface stays flat and lets its hairline border do the separating. Shadow escalates only for hover lift, a true overlay, or the compiled page itself. Never for decoration or default "card polish."
+Mostly flat. Hairlines and tonal steps handle structure; shadow is earned:
+- **Ambient** (`--shadow-sm`): resting cards, buttons, and inputs.
+- **Hover** (`--shadow-md`): draft cards on hover with a gentle `-2px` lift and ultramarine-tinted hairline.
+- **The Sheet** (`--shadow-sheet`): the compiled PDF page and draft thumbnail previews resting on the desk surface.
+- **Overlay** (`--shadow-lg`): modals, dropdowns, quick-actions menus, version history drawer, and mobile sheets/drawers.
 
 ## Shapes
 
-Every corner is square. `--radius-sm`, `--radius-md` and `--radius-lg` all resolve to `0` in `frontend/src/styles/variables.css`; components still request a radius by name so the zero stays a single reversible decision rather than something hand-edited per component. Even the bullet marker in the form pane is a 4px square rather than a round dot, and status markers are chips rather than beads.
+Every corner stays square (`--radius-sm`, `--radius-md`, `--radius-lg` all resolve to `0` in `src/styles/variables.css`). Components reference the tokens by name so corner geometry remains a single reversible choice.
 
-With no soft corners anywhere, edges carry the structure: hairline rules between recent-resume rows, ruled header bands above each pane, and 1px borders around every card, input and button. The one deliberate flourish is the **3px leading rail** — a solid colour bar on the left edge of the compile error log and of the import result messages, in rust or pine. It is the sharpest visual signal in the interface, reserved for exactly one meaning.
+The signature shape flourish is the **leading rail**:
+- `3px` solid rust, pine, or ultramarine rail on alerts, compile error logs, undo banners, and version feedback.
+- `2px` ultramarine rail on the currently focused entry card inside the form editor.
 
-### Named rule
-**The Square by Design Rule.** No border-radius anywhere in the product. Every component still asks the theme for a radius by name — the zero is a one-place decision in `variables.css`, so the system could reintroduce curvature in a single line if it ever needed to.
+## Accessibility & Interaction
 
-## Do's and don'ts
+- Single-color SVG icons throughout (no emoji badges or raw Unicode `×`/`✕` controls).
+- Clear `:focus-visible` outlines (`2px solid var(--accent)`, `2px` offset) across every interactive element.
+- Proper `role="dialog"`, `aria-modal="true"`, `role="tablist"`, `aria-selected`, and `role="status"` / `role="alert"` landmarks across modals, drawers, tabs, and live notices.
+- `Escape` closes all modals, drawers, fullscreen overlays, and inline editors.
+- Click/keyboard Move Up & Move Down alternatives accompany drag-and-drop section reordering.
+- All transitions and animations collapse under `prefers-reduced-motion: reduce`.
 
-### Do
-- **Do** keep every corner square — reach for a hairline or spacing to differentiate a surface, not a radius change.
-- **Do** reserve ultramarine for brand, selection and focus, and brass/rust/pine strictly for compile and save state.
-- **Do** set every changing figure in tabular IBM Plex Mono so controls don't shift under the cursor.
-- **Do** let shadow escalate only for hover, true overlays and the compiled sheet.
-- **Do** keep focus visible — a 2px ultramarine ring on every interactive element.
-- **Do** press buttons mechanically (`:active { transform: translateY(1px) }`) rather than lifting or scaling them.
-
-### Don't
-- **Don't** add gradients, glows, or backdrop blur — the system is explicitly flat colour on solid ground.
-- **Don't** introduce a second brand colour alongside ultramarine; new semantic needs map to brass/rust/pine or stay neutral.
-- **Don't** round any corner without a deliberate system-wide decision — that means touching the single `--radius-*` source of truth, not overriding one component.
-- **Don't** use colour as the sole indicator of state; pair it with an icon, weight or text.
-- **Don't** ignore `prefers-reduced-motion` — all transition and animation durations collapse to near-zero under it, as they already do globally in `base.css`.
-
-## Where the system lives
+## Where the System Lives
 
 | File | Holds |
 | --- | --- |
-| `frontend/src/styles/variables.css` | The whole token layer: palette, radii, shadows, fonts, and the dark-mode inversion. |
-| `frontend/src/styles/base.css` | Reset, type rules (mono figures, display headings, the eyebrow), toolbar, buttons. |
-| `frontend/src/styles/dashboard.css` | Resume cards, tags, filters, modals, quick-actions menu. |
-| `frontend/src/styles/editor.css` | The two-pane split, form fields, section cards, PDF viewer, error log. |
-| `frontend/src/styles/responsive.css` | Mobile sheet and drawer, tablet and desktop adjustments. |
-| `frontend/index.html` | Loads Bricolage Grotesque, IBM Plex Sans and IBM Plex Mono. |
+| `src/styles/variables.css` | Token layer: warm paper & charcoal slate palette, ultramarine accent, ink-alpha rules, shadows, radii, and fonts. |
+| `src/styles/base.css` | Reset, typography rules, calm toolbar, doc-name control, status pill, and button hierarchy. |
+| `src/styles/dashboard.css` | Drafts header, underline filter tabs, search bar, desk-framed draft cards, tags, modals, and Help prompt tabs. |
+| `src/styles/editor.css` | Split proof workspace, pane control bands, flattened tonal entry cards, undo banner, PDF desk & viewer, error panel, and version history drawer. |
+| `src/styles/mcp.css` | MCP Control modal, status grid, tool directory table, Local Bridge controls, and client setup snippets. |
+| `src/styles/responsive.css` | Mobile (`< 640px`) drawer & bottom sheet, tablet adjustments, and touch sizing. |
+| `index.html` | Loads `Bricolage Grotesque`, `IBM Plex Sans`, and `IBM Plex Mono`, plus matching light/dark `theme-color` meta tags. |

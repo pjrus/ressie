@@ -5,46 +5,63 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   background: var(--bg-base);
   color: var(--tx-primary);
   -webkit-font-smoothing: antialiased;
-  transition: background 0.2s, color 0.2s;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background 0.18s ease, color 0.18s ease;
 }
 
-/* Every number in the workspace is set in the mono face, so lock its digits to
-   one width — dates and page counts change constantly and columns of figures
-   must not jitter as they do. */
+/* Tabular mono strictly for changing figures, counts, timestamps, and code —
+   never for screaming uppercase prose labels. */
 .mono,
 .date,
 .activity-time,
 .pdf-page-info,
 .pdf-zoom-label,
-.status-text {
+.version-count,
+.version-item-time {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Bricolage runs wide and loose at display sizes; pull it back in. */
+/* Bricolage Grotesque carries display titles and section headers. */
 h1, h2, h3, .toolbar-title, .empty-state h2, .modal-header h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.018em;
+  letter-spacing: -0.02em;
 }
 
-/* The eyebrow: a small mono caps label, used for every field legend, pane
-   label and category chip in the product. */
-.eyebrow,
+/* Quiet sentence-case labels: far easier to scan than tracked 10px all-caps. */
 .pane-label,
 .field-label,
 .form-group > label,
-.badge,
 .mobile-drawer-section-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--tx-secondary);
+}
+
+/* Subtle mono meta class kept for semantic identifiers (protocol tag, etc.) */
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--tx-secondary);
+}
+
+.badge {
+  font-family: var(--font-sans);
+  font-size: 11px;
   font-weight: 500;
   line-height: 1;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
+  color: var(--tx-secondary);
 }
 
 button, [role="button"] { cursor: pointer; }
@@ -56,37 +73,56 @@ button, [role="button"] { cursor: pointer; }
   outline-offset: 2px;
 }
 
+/* Subtle screen-reader-only helper */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ── Toolbar ──────────────────────────────────────────────────────────────── */
-/* A ruled band across the top of the ledger — solid paper and one hairline,
-   not a pane of frosted glass. */
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  min-height: 60px;
+  padding: 0 20px;
+  height: 56px;
+  min-height: 56px;
   background: var(--navbar-bg);
   border-bottom: 1px solid var(--navbar-border);
   flex-shrink: 0;
   position: relative;
 }
 
-.dashboard .toolbar { min-height: 56px; }
+.toolbar-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
 
 .toolbar-title {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--navbar-text);
-  letter-spacing: -0.018em;
-  margin-right: 4px;
+  letter-spacing: -0.025em;
   white-space: nowrap;
 }
 
-.dashboard .toolbar-title {
-  font-size: 15px;
-  letter-spacing: -0.018em;
+.toolbar-subtitle {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--tx-muted);
+  white-space: nowrap;
 }
 
 .toolbar-group {
@@ -96,44 +132,150 @@ button, [role="button"] { cursor: pointer; }
   min-width: 0;
 }
 
-.toolbar-group--left,
-.toolbar-group--right {
-  flex: 0 0 auto;
+.toolbar-group--left {
+  flex: 1 1 auto;
+  gap: 10px;
 }
 
-.toolbar-group--left { gap: 10px; }
-.toolbar-group--right { margin-left: auto; }
+.toolbar-group--right {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
 
-.toolbar-divider,
-.zone-divider {
+.toolbar-divider {
   width: 1px;
-  height: 24px;
+  height: 20px;
   flex: 0 0 auto;
   background: var(--navbar-divider);
-  opacity: 1;
+}
+
+/* Active resume identifier in the editor toolbar (inline-editable) */
+.toolbar-doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.toolbar-doc-name {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--tx-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 4px 7px;
+  border-radius: var(--radius-md);
+  transition: background 0.12s, border-color 0.12s;
+  text-align: left;
+}
+
+.toolbar-doc-name:hover {
+  background: var(--navbar-surface);
+  border-color: var(--border);
+}
+
+.toolbar-doc-name-input {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--tx-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+  padding: 3px 7px;
+  border-radius: var(--radius-md);
+  outline: none;
+  width: 200px;
+  max-width: 34vw;
+}
+
+/* Quiet status pill inside editor toolbar */
+.compile-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx-muted);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.compile-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--tx-dim);
+  flex-shrink: 0;
+}
+
+.compile-status--ok {
+  color: var(--success);
+}
+.compile-status--ok .compile-status-dot {
+  background: var(--success);
+}
+
+.compile-status--working {
+  color: var(--warning);
+}
+.compile-status--working .compile-status-dot {
+  background: var(--warning);
+  animation: pulse-quiet 1.4s ease-in-out infinite;
+}
+
+.compile-status--error {
+  color: var(--error);
+  background: var(--error-bg);
+}
+.compile-status--error .compile-status-dot {
+  background: var(--error);
+}
+
+@keyframes pulse-quiet {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
 
 /* ── Template selector ───────────────────────────────────────────────────── */
 .template-select {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background: var(--bg-base) var(--select-chevron) no-repeat right 10px center;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-color: var(--bg-surface);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 12px;
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-md);
-  padding: 0 30px 0 12px;
-  font-size: 12px;
+  padding: 0 30px 0 11px;
+  font-size: 12.5px;
   font-weight: 500;
-  color: var(--navbar-text);
+  color: var(--tx-primary);
   outline: none;
   cursor: pointer;
   font-family: var(--font-sans);
-  transition: border-color 0.12s, box-shadow 0.12s, color 0.12s;
-  max-width: 190px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+  max-width: 210px;
   min-width: 0;
-  height: 36px;
+  height: 32px;
 }
-.template-select:hover { border-color: var(--tx-secondary); }
+.template-select::-ms-expand { display: none; }
+.template-select::picker-icon,
+.sort-select::picker-icon,
+.date-select::picker-icon { display: none; }
+.template-select:hover { border-color: var(--border-strong); }
 .template-select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-glow);
@@ -141,32 +283,31 @@ button, [role="button"] { cursor: pointer; }
 .template-select option { background: var(--bg-surface); color: var(--tx-primary); }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
-/* Flat colour throughout: fill, hairline and text do the work. The press is
-   mechanical — the button nudges a pixel down rather than lifting or scaling. */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 0 14px;
+  padding: 0 13px;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
   white-space: nowrap;
   line-height: 1;
-  height: 36px;
-  box-shadow: var(--shadow-sm);
+  height: 34px;
 }
-.btn:active   { transform: translateY(1px); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.48; cursor: not-allowed; }
 
 .btn-primary {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-color);
   border-color: var(--btn-primary-border);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -174,18 +315,61 @@ button, [role="button"] { cursor: pointer; }
   border-color: var(--btn-primary-bg-hover);
 }
 
-.toolbar .btn-secondary,
-.toolbar .btn-export {
-  background: var(--navbar-surface);
-  border-color: var(--border);
-  color: var(--navbar-text);
+button.btn-secondary,
+.btn-secondary {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-muted);
+  color: var(--tx-primary);
+  box-shadow: var(--shadow-sm);
 }
 
-.toolbar .btn-secondary:hover:not(:disabled),
-.toolbar .btn-export:hover:not(:disabled) {
-  background: var(--navbar-surface-hover);
-  border-color: var(--tx-secondary);
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--tx-secondary);
+  box-shadow: none;
+  padding: 0 10px;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
   color: var(--tx-primary);
+}
+
+.toolbar .btn-ghost:hover:not(:disabled) {
+  background: var(--navbar-surface-hover);
+  color: var(--tx-primary);
+}
+
+.toolbar .btn-secondary {
+  background: var(--navbar-surface);
+  border-color: var(--border-muted);
+  color: var(--navbar-text);
+  height: 32px;
+  font-size: 12.5px;
+  padding: 0 11px;
+}
+
+.toolbar .btn-secondary:hover:not(:disabled) {
+  background: var(--navbar-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.toolbar .btn-primary {
+  height: 32px;
+  font-size: 12.5px;
+  padding: 0 12px;
+}
+
+.toolbar .btn-ghost {
+  height: 32px;
+  font-size: 12.5px;
+  padding: 0 9px;
 }
 
 .btn-success {
@@ -199,13 +383,6 @@ button, [role="button"] { cursor: pointer; }
   border-color: var(--btn-success-bg-hover);
 }
 
-.toolbar .btn:disabled {
-  opacity: 0.5;
-  transform: none;
-}
-
-/* Rust is the destructive fill — the same hue the compile log uses when a
-   build fails, so "this will not go well" reads the same everywhere. */
 .btn-danger {
   background: var(--error);
   color: #ffffff;
@@ -213,22 +390,21 @@ button, [role="button"] { cursor: pointer; }
 }
 
 .btn-danger:hover:not(:disabled) {
-  filter: none;
-  opacity: 0.88;
+  opacity: 0.90;
 }
 
-/* ── Theme toggle button ──────────────────────────────────────────────────── */
+/* ── Icon control buttons in toolbar ──────────────────────────────────────── */
 .theme-toggle {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--navbar-surface);
-  color: var(--navbar-muted);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tx-secondary);
   font-family: var(--font-sans);
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
@@ -236,160 +412,64 @@ button, [role="button"] { cursor: pointer; }
 }
 .theme-toggle:hover {
   background: var(--navbar-surface-hover);
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--tx-primary);
+  border-color: var(--border);
 }
 .theme-toggle:active { transform: translateY(1px); }
 
 .theme-toggle--inline {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 /* ── Toggle label (auto-compile) ──────────────────────────────────────────── */
 .toggle-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 12.5px;
   color: var(--tx-secondary);
   cursor: pointer;
   user-select: none;
+  padding: 0 6px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  transition: background 0.12s, color 0.12s;
 }
-.toggle-label input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
-
-.toolbar .toggle-label.compact {
-  margin: 0;
-  padding: 0 2px;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--navbar-muted);
-  border: none;
-  background: transparent;
-  height: 36px;
+.toggle-label:hover {
+  color: var(--tx-primary);
+  background: var(--navbar-surface-hover);
 }
-
-.toolbar .toggle-label.compact input[type="checkbox"] {
+.toggle-label input[type="checkbox"] {
   width: 14px;
   height: 14px;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
-.toolbar-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  margin-left: 2px;
-  color: var(--navbar-muted);
-  white-space: nowrap;
-}
-
-.toolbar-status--inline { margin-left: 6px; }
-
-/* Square, like everything else — the status marker is a chip, not a bead. */
-.status-dot  { width: 7px; height: 7px; border-radius: 0; flex-shrink: 0; }
-.status-text {
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--navbar-muted);
-}
-
-/* ── Back button ──────────────────────────────────────────────────────────── */
-.back-button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* ── Toolbar Zones (deprecated wrappers, kept neutral) ──────────────────── */
-.toolbar-zone,
-.context-zone,
-.iteration-zone,
-.output-zone,
-.compile-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  margin: 0;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.toolbar-zone,
-.context-zone,
-.iteration-zone,
-.output-zone {
-  min-width: 0;
-}
-
-/* ── Compile & save buttons ───────────────────────────────────────────────── */
-/* Both are bordered paper surfaces at rest; the save button is the one place
-   colour is allowed to shift, because there it reports state. */
-.compile-button {
-  margin: 0;
-  background: var(--bg-surface);
-  color: var(--tx-primary);
-  border-color: var(--border);
-}
-
-.compile-button:hover:not(:disabled) {
-  background: var(--bg-overlay);
-  border-color: var(--tx-secondary);
-}
-
-.save-button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
-  position: relative;
-  background: var(--bg-surface);
-  color: var(--tx-primary);
-  border-color: var(--border);
-}
-
-.save-button:hover:not(:disabled) {
-  background: var(--bg-overlay);
-  border-color: var(--tx-secondary);
-}
-
-.save-button-text { display: inline-block; }
-
+/* ── Save state feedback inside subtle toolbar button ─────────────────────── */
 .save-button.btn-saving {
-  background: var(--warning);
+  color: var(--warning);
   border-color: var(--warning);
-  color: #ffffff;
-  animation: pulse-saving 1.5s ease-in-out infinite;
-}
-
-@keyframes pulse-saving {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+  background: var(--warning-bg);
 }
 
 .save-button.btn-saved {
-  background: var(--success);
+  color: var(--success);
   border-color: var(--success);
-  color: var(--success-fg);
+  background: var(--success-bg);
 }
 
 .save-button.btn-error {
-  background: var(--error);
+  color: var(--error);
   border-color: var(--error);
-  color: #ffffff;
-  animation: shake-error 0.5s ease-in-out;
+  background: var(--error-bg);
 }
 
-@keyframes shake-error {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-3px); }
-  75% { transform: translateX(3px); }
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 /* ── Motion ───────────────────────────────────────────────────────────────── */

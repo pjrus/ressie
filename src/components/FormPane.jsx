@@ -37,6 +37,13 @@ const MONTHS = VALID_MONTHS.map((val) => ({
   label: MONTH_LABELS[val] || val,
 }));
 
+const RemoveIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
 // ── Primitives ────────────────────────────────────────────────────────────────
 
 function Field({ label, value, onChange, placeholder, multiline, half }) {
@@ -72,12 +79,12 @@ function DateRangePicker({ value, onChange }) {
     <div className="field">
       <label className="field-label">Dates</label>
       <div className="date-range-picker">
-        {/* Start date */}
         <div className="date-part">
           <select
             className="date-select"
             value={dr.startMonth}
             onChange={(e) => u('startMonth', e.target.value)}
+            aria-label="Start month"
           >
             <option value="">Month</option>
             {MONTHS.map((m) => (
@@ -91,12 +98,12 @@ function DateRangePicker({ value, onChange }) {
             onChange={(e) => u('startYear', e.target.value)}
             placeholder="Year"
             maxLength="4"
+            aria-label="Start year"
           />
         </div>
 
-        <span className="date-separator">—</span>
+        <span className="date-separator" aria-hidden="true">–</span>
 
-        {/* End date or Present */}
         {dr.present ? (
           <span className="present-badge">Present</span>
         ) : (
@@ -105,6 +112,7 @@ function DateRangePicker({ value, onChange }) {
               className="date-select"
               value={dr.endMonth}
               onChange={(e) => u('endMonth', e.target.value)}
+              aria-label="End month"
             >
               <option value="">Month</option>
               {MONTHS.map((m) => (
@@ -118,6 +126,7 @@ function DateRangePicker({ value, onChange }) {
               onChange={(e) => u('endYear', e.target.value)}
               placeholder="Year"
               maxLength="4"
+              aria-label="End year"
             />
           </div>
         )}
@@ -128,7 +137,7 @@ function DateRangePicker({ value, onChange }) {
             checked={dr.present || false}
             onChange={(e) => u('present', e.target.checked)}
           />
-          Present
+          Current
         </label>
       </div>
     </div>
@@ -142,21 +151,29 @@ function BulletList({ bullets, onChange }) {
 
   return (
     <div className="bullet-list">
-      <span className="field-label">Bullet Points</span>
+      <span className="field-label">Highlights</span>
       {bullets.map((b, i) => (
         <div key={i} className="bullet-row">
-          <span className="bullet-dot">•</span>
+          <span className="bullet-dot" aria-hidden="true" />
           <textarea
             className="field-input bullet-input"
             value={b}
             onChange={(e) => update(i, e.target.value)}
-            placeholder="Describe what you did…"
+            placeholder="Describe an impact or outcome…"
             rows={2}
           />
-          <button className="icon-btn danger" onClick={() => remove(i)} title="Remove">✕</button>
+          <button
+            type="button"
+            className="icon-btn danger"
+            onClick={() => remove(i)}
+            title="Remove bullet"
+            aria-label="Remove bullet"
+          >
+            <RemoveIcon />
+          </button>
         </div>
       ))}
-      <button className="add-inline-btn" onClick={add}>+ bullet</button>
+      <button type="button" className="add-inline-btn" onClick={add}>+ Add bullet</button>
     </div>
   );
 }
@@ -168,13 +185,15 @@ function EducationEntry({ entry, onChange, onRemove }) {
   return (
     <div className="entry-card">
       <div className="entry-header">
-        <span className="entry-label">{entry.institution || 'New Institution'}</span>
-        <button className="icon-btn danger sm" onClick={onRemove}>✕</button>
+        <span className="entry-label">{entry.institution || 'Untitled institution'}</span>
+        <button type="button" className="icon-btn danger sm" onClick={onRemove} title="Remove entry" aria-label="Remove entry">
+          <RemoveIcon />
+        </button>
       </div>
       <div className="field-grid">
         <Field label="Institution" value={entry.institution} onChange={(v) => u('institution', v)} placeholder="University Name" half />
         <Field label="Location"    value={entry.location}    onChange={(v) => u('location', v)}    placeholder="City, State"     half />
-        <Field label="Degree / Description" value={entry.degree} onChange={(v) => u('degree', v)} placeholder="Bachelor of Science…" />
+        <Field label="Degree & details" value={entry.degree} onChange={(v) => u('degree', v)} placeholder="Bachelor of Science…" />
         <DateRangePicker value={entry.dateRange} onChange={(v) => u('dateRange', v)} />
       </div>
     </div>
@@ -186,13 +205,15 @@ function ExperienceEntry({ entry, onChange, onRemove }) {
   return (
     <div className="entry-card">
       <div className="entry-header">
-        <span className="entry-label">{entry.role || 'New Role'}{entry.company ? ` · ${entry.company}` : ''}</span>
-        <button className="icon-btn danger sm" onClick={onRemove}>✕</button>
+        <span className="entry-label">{entry.role || 'Untitled role'}{entry.company ? ` · ${entry.company}` : ''}</span>
+        <button type="button" className="icon-btn danger sm" onClick={onRemove} title="Remove entry" aria-label="Remove entry">
+          <RemoveIcon />
+        </button>
       </div>
       <div className="field-grid">
-        <Field label="Role / Title" value={entry.role}     onChange={(v) => u('role', v)}     placeholder="Software Engineer"   half />
-        <Field label="Company"      value={entry.company}  onChange={(v) => u('company', v)}  placeholder="Company Name"        half />
-        <Field label="Location"     value={entry.location} onChange={(v) => u('location', v)} placeholder="City, State / Remote" half />
+        <Field label="Role"     value={entry.role}     onChange={(v) => u('role', v)}     placeholder="Software Engineer"    half />
+        <Field label="Company"  value={entry.company}  onChange={(v) => u('company', v)}  placeholder="Company Name"         half />
+        <Field label="Location" value={entry.location} onChange={(v) => u('location', v)} placeholder="City, State / Remote" />
         <DateRangePicker value={entry.dateRange} onChange={(v) => u('dateRange', v)} />
       </div>
       <BulletList bullets={entry.bullets || []} onChange={(v) => u('bullets', v)} />
@@ -205,14 +226,16 @@ function ProjectEntry({ entry, onChange, onRemove }) {
   return (
     <div className="entry-card">
       <div className="entry-header">
-        <span className="entry-label">{entry.name || 'New Project'}</span>
-        <button className="icon-btn danger sm" onClick={onRemove}>✕</button>
+        <span className="entry-label">{entry.name || 'Untitled project'}</span>
+        <button type="button" className="icon-btn danger sm" onClick={onRemove} title="Remove entry" aria-label="Remove entry">
+          <RemoveIcon />
+        </button>
       </div>
       <div className="field-grid">
-        <Field label="Project Name"    value={entry.name}  onChange={(v) => u('name', v)}  placeholder="My Awesome Project" />
+        <Field label="Project name"    value={entry.name} onChange={(v) => u('name', v)} placeholder="My Project" />
         <DateRangePicker value={entry.dateRange} onChange={(v) => u('dateRange', v)} />
-        <Field label="Technologies"    value={entry.tech}  onChange={(v) => u('tech', v)}  placeholder="React, Node.js, MongoDB" />
-        <Field label="Link (optional)" value={entry.link}  onChange={(v) => u('link', v)}  placeholder="github.com/you/project" />
+        <Field label="Technologies"    value={entry.tech} onChange={(v) => u('tech', v)} placeholder="React, Node.js, PostgreSQL" half />
+        <Field label="Link (optional)" value={entry.link} onChange={(v) => u('link', v)} placeholder="github.com/you/project" half />
       </div>
       <BulletList bullets={entry.bullets || []} onChange={(v) => u('bullets', v)} />
     </div>
@@ -222,10 +245,14 @@ function ProjectEntry({ entry, onChange, onRemove }) {
 function SkillsEntry({ entry, onChange, onRemove }) {
   const u = (k, v) => onChange({ ...entry, [k]: v });
   return (
-    <div className="entry-card entry-card--inline">
-      <Field label="Category" value={entry.label} onChange={(v) => u('label', v)} placeholder="Languages" half />
-      <Field label="Skills"   value={entry.value} onChange={(v) => u('value', v)} placeholder="Python, JavaScript, TypeScript…" />
-      <button className="icon-btn danger sm entry-remove" onClick={onRemove}>✕</button>
+    <div className="entry-card entry-card--skills">
+      <div className="skills-grid">
+        <Field label="Category" value={entry.label} onChange={(v) => u('label', v)} placeholder="Languages" />
+        <Field label="Skills"   value={entry.value} onChange={(v) => u('value', v)} placeholder="Python, TypeScript, Go…" />
+      </div>
+      <button type="button" className="icon-btn danger sm entry-remove" onClick={onRemove} title="Remove skill row" aria-label="Remove skill row">
+        <RemoveIcon />
+      </button>
     </div>
   );
 }
@@ -235,32 +262,24 @@ function CertEntry({ entry, onChange, onRemove }) {
   return (
     <div className="entry-card">
       <div className="entry-header">
-        <span className="entry-label">{entry.text || 'New Award / Certification'}</span>
-        <button className="icon-btn danger sm" onClick={onRemove}>✕</button>
+        <span className="entry-label">{entry.text || 'Untitled award or certification'}</span>
+        <button type="button" className="icon-btn danger sm" onClick={onRemove} title="Remove entry" aria-label="Remove entry">
+          <RemoveIcon />
+        </button>
       </div>
       <div className="field-grid">
         <Field
           label="Title"
           value={entry.text}
           onChange={(v) => u('text', v)}
-          placeholder="Google Cloud Professional Certificate (2024)"
+          placeholder="AWS Solutions Architect (2025)"
         />
-        <div className="field cert-url-field">
-          <label className="field-label">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ marginRight: 4, verticalAlign: 'middle' }}>
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-            </svg>
-            Hyperlink (optional)
-          </label>
-          <input
-            className="field-input"
-            type="text"
-            value={entry.url}
-            onChange={(e) => u('url', e.target.value)}
-            placeholder="coursera.org/verify/abc123"
-          />
-        </div>
+        <Field
+          label="Verification link (optional)"
+          value={entry.url}
+          onChange={(v) => u('url', v)}
+          placeholder="coursera.org/verify/abc123"
+        />
       </div>
     </div>
   );
@@ -269,11 +288,11 @@ function CertEntry({ entry, onChange, onRemove }) {
 // ── Section content (entry list + add button) ─────────────────────────────────
 
 const ADD_LABELS = {
-  education:     '+ Add Education',
-  experience:    '+ Add Experience',
-  projects:      '+ Add Project',
-  skills:        '+ Add Skill Category',
-  certifications:'+ Add Award / Cert',
+  education:      '+ Add education',
+  experience:     '+ Add experience',
+  projects:       '+ Add project',
+  skills:         '+ Add skill category',
+  certifications: '+ Add award or certification',
 };
 
 function SectionContent({ section, onUpdateEntries }) {
@@ -283,13 +302,13 @@ function SectionContent({ section, onUpdateEntries }) {
   const add = () => onUpdateEntries([...entries, createEmptyEntry(section.type)]);
 
   const renderEntry = (e, i) => {
-    const props = { key: e.id, entry: e, onChange: (v) => upd(i, v), onRemove: () => rem(i) };
+    const props = { entry: e, onChange: (v) => upd(i, v), onRemove: () => rem(i) };
     switch (section.type) {
-      case 'education':     return <EducationEntry  {...props} />;
-      case 'experience':    return <ExperienceEntry {...props} />;
-      case 'projects':      return <ProjectEntry    {...props} />;
-      case 'skills':        return <SkillsEntry     {...props} />;
-      case 'certifications':return <CertEntry       {...props} />;
+      case 'education':      return <EducationEntry  key={e.id} {...props} />;
+      case 'experience':     return <ExperienceEntry key={e.id} {...props} />;
+      case 'projects':       return <ProjectEntry    key={e.id} {...props} />;
+      case 'skills':         return <SkillsEntry     key={e.id} {...props} />;
+      case 'certifications': return <CertEntry       key={e.id} {...props} />;
       default: return null;
     }
   };
@@ -297,14 +316,24 @@ function SectionContent({ section, onUpdateEntries }) {
   return (
     <div className="section-body">
       {entries.map((e, i) => renderEntry(e, i))}
-      <button className="add-entry-btn" onClick={add}>{ADD_LABELS[section.type]}</button>
+      <button type="button" className="add-entry-btn" onClick={add}>
+        {ADD_LABELS[section.type]}
+      </button>
     </div>
   );
 }
 
 // ── Sortable section card ─────────────────────────────────────────────────────
 
-function SortableSectionCard({ section, onUpdate, onRemove }) {
+function SortableSectionCard({
+  section,
+  index,
+  total,
+  onUpdate,
+  onRemove,
+  onMoveUp,
+  onMoveDown,
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: section.id });
@@ -312,23 +341,24 @@ function SortableSectionCard({ section, onUpdate, onRemove }) {
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.45 : 1,
+    opacity: isDragging ? 0.55 : 1,
     position: 'relative',
     zIndex: isDragging ? 999 : undefined,
   };
 
+  const count = (section.entries || []).length;
+
   return (
-    <div ref={setNodeRef} style={style} className="section-card">
-      {/* Header row */}
+    <section ref={setNodeRef} style={style} className="section-card">
       <div className="section-card-header">
-        <button className="drag-handle" {...attributes} {...listeners} title="Drag to reorder">
+        <button type="button" className="drag-handle" {...attributes} {...listeners} title="Drag to reorder" aria-label={`Drag ${section.title}`}>
           <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
-            <circle cx="5"  cy="3"  r="1.3"/>
-            <circle cx="11" cy="3"  r="1.3"/>
-            <circle cx="5"  cy="8"  r="1.3"/>
-            <circle cx="11" cy="8"  r="1.3"/>
-            <circle cx="5"  cy="13" r="1.3"/>
-            <circle cx="11" cy="13" r="1.3"/>
+            <circle cx="5"  cy="3"  r="1.25" />
+            <circle cx="11" cy="3"  r="1.25" />
+            <circle cx="5"  cy="8"  r="1.25" />
+            <circle cx="11" cy="8"  r="1.25" />
+            <circle cx="5"  cy="13" r="1.25" />
+            <circle cx="11" cy="13" r="1.25" />
           </svg>
         </button>
 
@@ -337,38 +367,79 @@ function SortableSectionCard({ section, onUpdate, onRemove }) {
           value={section.title}
           onChange={(e) => onUpdate({ ...section, title: e.target.value })}
           placeholder="Section title"
+          aria-label="Section title"
         />
 
-        <button
-          className="icon-btn"
-          onClick={() => setCollapsed((c) => !c)}
-          title={collapsed ? 'Expand' : 'Collapse'}
-        >
-          <svg
-            width="14" height="14" viewBox="0 0 24 24"
-            fill="none" stroke="currentColor" strokeWidth="2.5"
-            style={{ transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}
-          >
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
+        {collapsed && (
+          <span className="section-count mono">
+            {count} {count === 1 ? 'item' : 'items'}
+          </span>
+        )}
 
-        <button className="icon-btn danger" onClick={onRemove} title="Remove section">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <polyline points="3 6 5 6 21 6"/>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-          </svg>
-        </button>
+        <div className="section-header-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onMoveUp}
+            disabled={index === 0}
+            title="Move section up"
+            aria-label={`Move ${section.title} up`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="19" x2="12" y2="5" />
+              <polyline points="6 11 12 5 18 11" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onMoveDown}
+            disabled={index === total - 1}
+            title="Move section down"
+            aria-label={`Move ${section.title} down`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <polyline points="6 13 12 19 18 13" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? 'Expand section' : 'Collapse section'}
+            aria-expanded={!collapsed}
+          >
+            <svg
+              width="14" height="14" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+              style={{ transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)', transition: 'transform 0.16s ease' }}
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-btn danger"
+            onClick={onRemove}
+            title="Remove section"
+            aria-label={`Remove ${section.title}`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </button>
+        </div>
       </div>
 
-      {/* Body */}
       {!collapsed && (
         <SectionContent
           section={section}
           onUpdateEntries={(entries) => onUpdate({ ...section, entries })}
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -377,21 +448,20 @@ function SortableSectionCard({ section, onUpdate, onRemove }) {
 function HeaderEditor({ header, onChange }) {
   const u = (k, v) => onChange({ ...header, [k]: v });
   return (
-    <div className="section-card section-card--header">
-      <div className="section-card-header" style={{ cursor: 'default' }}>
-        <span className="drag-handle-placeholder" />
-        <span className="section-title-static">Header</span>
+    <section className="section-card section-card--header">
+      <div className="section-card-header">
+        <span className="section-title-static">Contact &amp; header</span>
       </div>
       <div className="section-body">
         <div className="field-grid">
-          <Field label="Full Name"         value={header.name}     onChange={(v) => u('name', v)}     placeholder="Your Name" />
-          <Field label="Phone"             value={header.phone}    onChange={(v) => u('phone', v)}    placeholder="0400 000 000"            half />
-          <Field label="Email"             value={header.email}    onChange={(v) => u('email', v)}    placeholder="you@email.com"           half />
+          <Field label="Full name"         value={header.name}     onChange={(v) => u('name', v)}     placeholder="Your Name" />
+          <Field label="Phone"             value={header.phone}    onChange={(v) => u('phone', v)}    placeholder="0400 000 000"             half />
+          <Field label="Email"             value={header.email}    onChange={(v) => u('email', v)}    placeholder="you@email.com"            half />
           <Field label="LinkedIn URL"      value={header.linkedin} onChange={(v) => u('linkedin', v)} placeholder="linkedin.com/in/yourname" half />
-          <Field label="Website / GitHub"  value={header.website}  onChange={(v) => u('website', v)}  placeholder="github.com/yourname"     half />
+          <Field label="Website / GitHub"  value={header.website}  onChange={(v) => u('website', v)}  placeholder="github.com/yourname"      half />
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -408,7 +478,6 @@ function AddSectionMenu({ onAdd }) {
 
     const updateMenuPosition = () => {
       if (!buttonRef.current) return;
-
       const rect = buttonRef.current.getBoundingClientRect();
       const viewportPad = 12;
       const gap = 6;
@@ -417,8 +486,7 @@ function AddSectionMenu({ onAdd }) {
 
       const spaceBelow = window.innerHeight - rect.bottom - viewportPad;
       const spaceAbove = rect.top - viewportPad;
-      // Only open upward if there's very little space below AND significantly more space above
-      const openUpward = spaceBelow < 80 && spaceAbove > 200;
+      const openUpward = spaceBelow < 120 && spaceAbove > 200;
 
       const available = Math.max(minMenuHeight, openUpward ? spaceAbove - gap : spaceBelow - gap);
       const maxHeight = Math.min(preferredMenuHeight, available);
@@ -426,16 +494,14 @@ function AddSectionMenu({ onAdd }) {
         ? Math.max(viewportPad, rect.top - maxHeight - gap)
         : rect.bottom + gap;
 
-      // Calculate menu width (consistent with minWidth set below)
-      const menuWidth = Math.max(rect.width, 190);
-      // Position menu at button's left, but constrain if it would overflow right edge
+      const menuWidth = Math.max(rect.width, 200);
       const maxLeftPos = window.innerWidth - menuWidth - viewportPad;
       const left = Math.min(rect.left, maxLeftPos);
 
       setMenuStyle({
         top: `${Math.round(top)}px`,
         left: `${Math.round(Math.max(viewportPad, left))}px`,
-        minWidth: `${Math.round(Math.max(rect.width, 190))}px`,
+        minWidth: `${Math.round(menuWidth)}px`,
         maxHeight: `${Math.round(maxHeight)}px`,
       });
     };
@@ -443,7 +509,6 @@ function AddSectionMenu({ onAdd }) {
     updateMenuPosition();
     window.addEventListener('resize', updateMenuPosition);
     window.addEventListener('scroll', updateMenuPosition, true);
-
     return () => {
       window.removeEventListener('resize', updateMenuPosition);
       window.removeEventListener('scroll', updateMenuPosition, true);
@@ -452,8 +517,8 @@ function AddSectionMenu({ onAdd }) {
 
   return (
     <div className="add-section-wrap">
-      <button ref={buttonRef} className="add-section-btn" onClick={() => setOpen((o) => !o)}>
-        + Add Section
+      <button type="button" ref={buttonRef} className="add-section-btn" onClick={() => setOpen((o) => !o)}>
+        + Add section
       </button>
       {open && (
         <>
@@ -463,15 +528,14 @@ function AddSectionMenu({ onAdd }) {
             style={isMobile ? undefined : menuStyle}
           >
             {isMobile && (
-              <button className="add-section-sheet-close" onClick={() => setOpen(false)} aria-label="Close">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
+              <button type="button" className="add-section-sheet-close" onClick={() => setOpen(false)} aria-label="Close">
+                <RemoveIcon />
               </button>
             )}
             {SECTION_TYPES.map(({ type, label }) => (
               <button
                 key={type}
+                type="button"
                 className="dropdown-item"
                 onClick={() => {
                   onAdd(type, label);
@@ -495,72 +559,81 @@ function AdvancedSettings({ settings, onChange }) {
   const u = (k, v) => onChange({ ...settings, [k]: v });
 
   return (
-    <div className="advanced-settings-card">
-      <button className="advanced-settings-toggle" onClick={() => setOpen((o) => !o)}>
+    <section className="advanced-settings-card">
+      <button type="button" className="advanced-settings-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <svg
           width="13" height="13" viewBox="0 0 24 24"
-          fill="none" stroke="currentColor" strokeWidth="2.5"
-          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.2s', flexShrink: 0 }}
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.16s ease', flexShrink: 0 }}
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
-        Advanced Settings
+        <span>Page layout &amp; margins</span>
       </button>
       {open && (
         <div className="advanced-settings-body">
-          <p className="advanced-hint">Leave blank to use recommended defaults shown as placeholders.</p>
+          <p className="advanced-hint">Leave blank to use each template&apos;s recommended defaults.</p>
           <div className="field-grid">
             <Field
-              label="Font Size (pt)"
+              label="Font size (pt)"
               value={settings.fontSize || ''}
               onChange={(v) => u('fontSize', v)}
-              placeholder="11 (default)"
+              placeholder="11"
               half
             />
             <div className="field field--half" />
             <Field
-              label="Top Margin (in)"
+              label="Top margin (in)"
               value={settings.marginTop || ''}
               onChange={(v) => u('marginTop', v)}
-              placeholder="0.5 (default)"
+              placeholder="0.5"
               half
             />
             <Field
-              label="Bottom Margin (in)"
+              label="Bottom margin (in)"
               value={settings.marginBottom || ''}
               onChange={(v) => u('marginBottom', v)}
-              placeholder="0.5 (default)"
+              placeholder="0.5"
               half
             />
             <Field
-              label="Left Margin (in)"
+              label="Left margin (in)"
               value={settings.marginLeft || ''}
               onChange={(v) => u('marginLeft', v)}
-              placeholder="0.5 (default)"
+              placeholder="0.5"
               half
             />
             <Field
-              label="Right Margin (in)"
+              label="Right margin (in)"
               value={settings.marginRight || ''}
               onChange={(v) => u('marginRight', v)}
-              placeholder="0.5 (default)"
+              placeholder="0.5"
               half
             />
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
 // ── FormPane root ─────────────────────────────────────────────────────────────
 
 export default function FormPane({ data, onChange, settings, onSettingsChange }) {
+  const [removedSection, setRemovedSection] = useState(null); // { section, index }
+  const undoTimerRef = useRef(null);
+
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const setHeader   = (h) => onChange({ ...data, header: h });
   const setSections = (s) => onChange({ ...data, sections: s });
@@ -568,8 +641,30 @@ export default function FormPane({ data, onChange, settings, onSettingsChange })
   const updateSection = (id, updated) =>
     setSections(data.sections.map((s) => (s.id === id ? updated : s)));
 
-  const removeSection = (id) =>
+  const removeSection = (id) => {
+    const idx = data.sections.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const removed = data.sections[idx];
     setSections(data.sections.filter((s) => s.id !== id));
+    setRemovedSection({ section: removed, index: idx });
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => setRemovedSection(null), 6000);
+  };
+
+  const undoRemoveSection = () => {
+    if (!removedSection) return;
+    const next = [...data.sections];
+    const insertAt = Math.min(Math.max(removedSection.index, 0), next.length);
+    next.splice(insertAt, 0, removedSection.section);
+    setSections(next);
+    setRemovedSection(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+  };
+
+  const moveSection = (from, to) => {
+    if (to < 0 || to >= data.sections.length || from === to) return;
+    setSections(arrayMove(data.sections, from, to));
+  };
 
   const handleDragEnd = ({ active, over }) => {
     if (!over || active.id === over.id) return;
@@ -587,6 +682,15 @@ export default function FormPane({ data, onChange, settings, onSettingsChange })
 
   return (
     <div className="form-pane">
+      {removedSection && (
+        <div className="undo-banner" role="status">
+          <span>Removed &ldquo;{removedSection.section.title}&rdquo;.</span>
+          <button type="button" className="undo-banner-btn" onClick={undoRemoveSection}>
+            Undo
+          </button>
+        </div>
+      )}
+
       <HeaderEditor header={data.header} onChange={setHeader} />
 
       <DndContext
@@ -598,12 +702,16 @@ export default function FormPane({ data, onChange, settings, onSettingsChange })
           items={data.sections.map((s) => s.id)}
           strategy={verticalListSortingStrategy}
         >
-          {data.sections.map((section) => (
+          {data.sections.map((section, idx) => (
             <SortableSectionCard
               key={section.id}
               section={section}
+              index={idx}
+              total={data.sections.length}
               onUpdate={(u) => updateSection(section.id, u)}
               onRemove={() => removeSection(section.id)}
+              onMoveUp={() => moveSection(idx, idx - 1)}
+              onMoveDown={() => moveSection(idx, idx + 1)}
             />
           ))}
         </SortableContext>

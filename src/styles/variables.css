@@ -1,59 +1,62 @@
 /* ── Theme variables ──────────────────────────────────────────────────────── */
-/* The Ledger & Drafting Table.
-   Ressie is a workbench you re-enter daily to revise the same few documents, so
-   it reads as ruled paper rather than a dashboard: a pure white canvas in
-   light mode, deep true black in dark mode, and hairlines carrying the
-   separation that fills and glows would carry elsewhere. Dark purple is the
-   sole brand signal — every appearance of it is a decision (focus, selection,
-   the active draft), never decoration. Brass, rust and pine are reserved for
-   compile state, so colour reports and does not embellish. Every corner in
-   the system is square. */
+/* The Ledger & the Sheet.
+   Ressie is a calm, local-first LaTeX résumé workbench designed for daily
+   revision without visual fatigue. Warm drafting paper in light mode and
+   deep charcoal slate in dark mode replace harsh pure white/black glare.
+   Ink-alpha hairlines and tonal surface shifts separate content instead of
+   heavy nested borders. Ultramarine is the sole brand accent; pine, brass,
+   and rust strictly report save and compile state. Every corner is square. */
 
 :root {
-  /* ── Paper (Pure White) ─────────────────────────────────────────────────── */
-  --bg-base:      #ffffff;  /* pure white — the page canvas */
-  --bg-surface:   #ffffff;  /* pure white — cards, panels, popovers */
-  --bg-overlay:   #f7f7f8;  /* neutral light shade — recessed and muted fills */
-  --bg-hover:     #ededef;
+  color-scheme: light;
+  /* ── Paper (Warm Drafting Ground) ───────────────────────────────────────── */
+  --bg-base:      #f8f7f4;  /* warm paper — primary page & form canvas */
+  --bg-surface:   #ffffff;  /* lifted white — cards, dialogs, controls */
+  --bg-subtle:    #f3f2ee;  /* quiet recessed surface for nested entries */
+  --bg-overlay:   #eceae4;  /* desk ground behind the compiled PDF sheet */
+  --bg-hover:     #e6e3dc;
 
-  /* ── Rules ──────────────────────────────────────────────────────────────── */
-  --border:       #e5e5e7;  /* hairline — the default separator */
-  --border-sub:   #f0f0f2;  /* a half-step lighter, for internal divisions */
-  --border-muted: #d4d4d8;  /* input line — reserved for form controls */
+  /* ── Rules (Ink-alpha hairlines for calm, crisp separation) ─────────────── */
+  --border:        rgba(22, 24, 29, 0.10);
+  --border-sub:    rgba(22, 24, 29, 0.06);
+  --border-muted:  rgba(22, 24, 29, 0.16);  /* form controls & interactive edges */
+  --border-strong: rgba(22, 24, 29, 0.28);  /* hover on controls */
 
   /* ── Ink ────────────────────────────────────────────────────────────────── */
-  --tx-primary:   #111113;
-  --tx-secondary: #52525b;  /* muted slate — captions, eyebrow labels */
-  --tx-muted:     #71717a;
-  --tx-faint:     #a1a1aa;  /* placeholders */
-  --tx-dim:       #d4d4d8;
+  --tx-primary:   #16181d;
+  --tx-secondary: #4d5360;
+  --tx-muted:     #646b78;
+  --tx-faint:     #8a909b;  /* placeholders */
+  --tx-dim:       #b8bec8;  /* subtle handles & disabled marks */
 
-  /* ── Dark Purple: the one brand colour ──────────────────────────────────── */
-  --accent:       #581c87;
-  --accent-fg:    #ffffff;
-  --accent-hover: #45146b;
-  --accent-wash:  #f5f0fa;  /* tint ground for selected chips */
-  --accent-ink:   #45146b;  /* text on that wash */
-  --accent-glow:  rgba(88, 28, 135, 0.25);  /* focus ring only */
-  --accent-hairline: rgba(88, 28, 135, 0.35); /* border tint on hovered cards */
+  /* ── Ultramarine: the sole brand accent ─────────────────────────────────── */
+  --accent:          #2e35d4;
+  --accent-fg:       #ffffff;
+  --accent-hover:    #2329b0;
+  --accent-wash:     #eceefc;
+  --accent-ink:      #252ba8;
+  --accent-glow:     rgba(46, 53, 212, 0.18);
+  --accent-hairline: rgba(46, 53, 212, 0.34);
 
-  /* ── Status: these report compile state, nothing else ───────────────────── */
-  --success:      #276b4e;  /* pine — compiled */
+  /* ── Status: strictly reports state, never decorates ────────────────────── */
+  --success:      #236449;  /* pine — saved / compiled */
   --success-fg:   #ffffff;
-  --success-bg:   #e8f0ec;
-  --warning:      #a96a0b;  /* brass — working */
-  --error:        #b33a1b;  /* rust — failed */
-  --error-bg:     #f9eae5;
+  --success-bg:   #e8f2ed;
+  --warning:      #9a6108;  /* brass — saving / compiling in-flight */
+  --warning-bg:   #f8f0df;
+  --error:        #a83418;  /* rust — errors & destructive actions */
+  --error-bg:     #faebe6;
 
-  --scrollbar:    #d4d4d8;
+  --scrollbar:    rgba(22, 24, 29, 0.18);
+  --backdrop:     rgba(22, 24, 29, 0.38);
 
-  /* ── Earned shadow. Ambient at rest; escalates only for real elevation. ─── */
-  --shadow-sm:    0 1px 2px 0 rgba(17, 17, 19, 0.05);
-  --shadow-md:    0 4px 12px -2px rgba(17, 17, 19, 0.08);
-  --shadow-lg:    0 16px 40px -12px rgba(17, 17, 19, 0.22);
+  /* ── Earned shadow. Flat at rest; lifts for hover, overlays & the sheet. ── */
+  --shadow-sm:    0 1px 2px rgba(22, 24, 29, 0.04);
+  --shadow-md:    0 6px 18px -4px rgba(22, 24, 29, 0.09), 0 2px 6px -2px rgba(22, 24, 29, 0.04);
+  --shadow-lg:    0 20px 48px -16px rgba(22, 24, 29, 0.20), 0 4px 12px -4px rgba(22, 24, 29, 0.08);
+  --shadow-sheet: 0 12px 32px -8px rgba(22, 24, 29, 0.16), 0 2px 8px rgba(22, 24, 29, 0.06);
 
-  /* ── Square by design. Components still ask for a radius by name; the ────
-       answer is zero, so corners stay a one-place, reversible decision. */
+  /* ── Square by design. Single reversible source of truth. ───────────────── */
   --radius-sm: 0;
   --radius-md: 0;
   --radius-lg: 0;
@@ -63,90 +66,93 @@
   --font-sans:    'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono:    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Native select arrows can't be styled, so every select draws its own and
-     zeroes the platform one. The stroke follows muted slate per theme. */
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2352525b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%234d5360' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
 
   /* ── Buttons ────────────────────────────────────────────────────────────── */
   --btn-primary-bg:       var(--accent);
   --btn-primary-bg-hover: var(--accent-hover);
   --btn-primary-color:    var(--accent-fg);
   --btn-primary-border:   var(--accent);
-  --btn-success-bg:       #276b4e;
-  --btn-success-bg-hover: #1f5740;
+  --btn-success-bg:       #236449;
+  --btn-success-bg-hover: #1b503a;
 
-  --add-btn-bg:        #ffffff;
-  --add-btn-bg-hover:  #f5f5f5;
-  --add-btn-bg-active: #ebebec;
+  --add-btn-bg:        transparent;
+  --add-btn-bg-hover:  var(--accent-wash);
+  --add-btn-bg-active: var(--bg-hover);
   --add-btn-border:    var(--border-muted);
-  --add-btn-fg:        var(--tx-primary);
-  --add-btn-hover-fg:  var(--accent);
+  --add-btn-fg:        var(--tx-secondary);
+  --add-btn-hover-fg:  var(--accent-ink);
 
-  /* ── Ledger header: a ruled band, not a pane of glass ───────────────────── */
-  --navbar-bg:            #fafafa;
+  /* ── Ledger header: quiet ruled band ────────────────────────────────────── */
+  --navbar-bg:            #f4f3ef;
   --navbar-border:        var(--border);
   --navbar-divider:       var(--border);
   --navbar-surface:       #ffffff;
-  --navbar-surface-hover: #f2f2f3;
+  --navbar-surface-hover: #ebe9e3;
   --navbar-text:          var(--tx-primary);
   --navbar-muted:         var(--tx-secondary);
 }
 
-/* Dark mode uses true neutral black surfaces without any purple/blue cast,
-   paired with a deep purple primary button and accessible purple accent for
-   focus rings, active borders, and hover states. */
+/* Dark mode: calm charcoal slate (never harsh pure #000000) paired with a
+   softened ultramarine accent calibrated for accessible contrast on dark. */
 [data-theme="dark"] {
-  --bg-base:      #000000;
-  --bg-surface:   #0a0a0b;
-  --bg-overlay:   #121214;
-  --bg-hover:     #18181b;
+  color-scheme: dark;
+  --bg-base:      #121418;
+  --bg-surface:   #191c22;
+  --bg-subtle:    #1f232b;
+  --bg-overlay:   #0d0f13;
+  --bg-hover:     #252a33;
 
-  --border:       #202024;
-  --border-sub:   #161618;
-  --border-muted: #2a2a2e;
+  --border:        rgba(240, 241, 244, 0.11);
+  --border-sub:    rgba(240, 241, 244, 0.06);
+  --border-muted:  rgba(240, 241, 244, 0.20);
+  --border-strong: rgba(240, 241, 244, 0.34);
 
-  --tx-primary:   #f5f5f5;
-  --tx-secondary: #a1a1aa;
-  --tx-muted:     #71717a;
-  --tx-faint:     #52525b;
-  --tx-dim:       #3f3f46;
+  --tx-primary:   #f0f1f4;
+  --tx-secondary: #c0c6d2;
+  --tx-muted:     #949cab;
+  --tx-faint:     #6c7482;
+  --tx-dim:       #4d5563;
 
-  --accent:       #9333ea;
-  --accent-fg:    #ffffff;
-  --accent-hover: #a855f7;
-  --accent-wash:  #1a0d26;
-  --accent-ink:   #d8b4fe;
-  --accent-glow:  rgba(147, 51, 234, 0.38);
-  --accent-hairline: rgba(147, 51, 234, 0.45);
+  --accent:          #8b93ff;
+  --accent-fg:       #0d0f13;
+  --accent-hover:    #a3aaff;
+  --accent-wash:     rgba(139, 147, 255, 0.14);
+  --accent-ink:      #c6cbff;
+  --accent-glow:     rgba(139, 147, 255, 0.28);
+  --accent-hairline: rgba(139, 147, 255, 0.38);
 
-  --btn-primary-bg:       #6b21a8;
-  --btn-primary-bg-hover: #7e22ce;
+  --btn-primary-bg:       #444ce0;
+  --btn-primary-bg-hover: #535bea;
   --btn-primary-color:    #ffffff;
-  --btn-primary-border:   #7e22ce;
+  --btn-primary-border:   #535bea;
 
-  --success:      #63b78c;
-  --success-fg:   #000000;
-  --success-bg:   #0e1f17;
-  --warning:      #d9a441;
-  --error:        #e4744a;
-  --error-bg:     #24110c;
+  --success:      #5fc292;
+  --success-fg:   #0d0f13;
+  --success-bg:   rgba(95, 194, 146, 0.12);
+  --warning:      #e0b052;
+  --warning-bg:   rgba(224, 176, 82, 0.12);
+  --error:        #eb7e57;
+  --error-bg:     rgba(235, 126, 87, 0.12);
 
-  --scrollbar:    #2a2a2e;
+  --scrollbar:    rgba(240, 241, 244, 0.18);
+  --backdrop:     rgba(0, 0, 0, 0.56);
 
-  --shadow-sm:    0 1px 2px 0 rgba(0, 0, 0, 0.60);
-  --shadow-md:    0 4px 12px -2px rgba(0, 0, 0, 0.75);
-  --shadow-lg:    0 16px 40px -12px rgba(0, 0, 0, 0.85);
+  --shadow-sm:    0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md:    0 6px 20px -4px rgba(0, 0, 0, 0.55);
+  --shadow-lg:    0 20px 48px -14px rgba(0, 0, 0, 0.72);
+  --shadow-sheet: 0 14px 36px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.40);
 
-  --btn-success-bg:       #63b78c;
-  --btn-success-bg-hover: #7cc9a1;
+  --btn-success-bg:       #5fc292;
+  --btn-success-bg-hover: #77cfa5;
 
-  --add-btn-bg:        #0a0a0b;
-  --add-btn-bg-hover:  #121214;
-  --add-btn-bg-active: #18181b;
+  --add-btn-bg:        transparent;
+  --add-btn-bg-hover:  var(--accent-wash);
+  --add-btn-bg-active: var(--bg-hover);
 
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a1a1aa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23c0c6d2' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
 
-  --navbar-bg:            #050506;
-  --navbar-surface:       #0c0c0e;
-  --navbar-surface-hover: #161618;
+  --navbar-bg:            #0e1014;
+  --navbar-surface:       #191c22;
+  --navbar-surface-hover: #232730;
 }

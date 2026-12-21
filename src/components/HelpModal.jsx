@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const SCHEMA_SNIPPET = `{
   "metadata": {
@@ -85,8 +85,8 @@ const SCHEMA_SNIPPET = `{
 const PROMPTS = [
   {
     id: 'quick',
-    label: 'Quick Convert',
-    description: 'Paste this into any AI chat (Claude, ChatGPT) along with your CV text. The AI will return a JSON file you can import directly.',
+    label: 'Quick convert',
+    description: 'Paste into any AI chat with your CV text to get a JSON file you can import directly.',
     text: `Convert my resume/CV into the JSON format below. Output ONLY the raw JSON — no markdown fences, no explanation.
 
 The "template" field must be one of: "jakes", "awesomecv", "deedy", or "harvard".
@@ -102,8 +102,8 @@ My resume/CV:
   },
   {
     id: 'structured',
-    label: 'Section by Section',
-    description: 'Better for long or complex CVs. Guides the AI to process each section carefully and avoid missing details.',
+    label: 'Section by section',
+    description: 'Best for long or multi-page CVs so no entries or bullet points get skipped.',
     text: `I want to convert my resume into a specific JSON format for an app called ressie. Process each section carefully — do not skip any entries.
 
 Rules:
@@ -124,8 +124,8 @@ Now here is my full resume. Convert all sections faithfully:
   },
   {
     id: 'update',
-    label: 'Update Existing JSON',
-    description: 'Already have a JSON file from this app? Use this prompt to add or change content with AI help.',
+    label: 'Update existing JSON',
+    description: 'Modify an exported JSON file while preserving IDs and existing fields.',
     text: `I have an existing resume JSON file for the ressie app. I want to update it with the changes described below.
 
 Rules:
@@ -147,112 +147,81 @@ export default function HelpModal({ onClose }) {
   const [activeTab, setActiveTab] = useState('quick');
   const [copiedId, setCopiedId] = useState(null);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleCopy = (id, text) => {
+    if (!navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(text).then(() => {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
-    });
+    }).catch(() => {});
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Escape') onClose();
-  };
-
-  const active = PROMPTS.find(p => p.id === activeTab);
+  const active = PROMPTS.find((p) => p.id === activeTab);
 
   return (
-    <div className="modal-overlay" onClick={onClose} onKeyDown={handleKeyDown} tabIndex={0}>
+    <div className="modal-overlay" onClick={onClose}>
       <div
-        className="modal"
+        className="modal modal--wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="help-modal-title"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '660px', width: '100%' }}
       >
         <div className="modal-header">
-          <h2>Import Help — CV to JSON</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <h2 id="help-modal-title">Convert a CV to JSON</h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
 
-        <div className="modal-content" style={{ padding: '0' }}>
-          <p style={{ padding: '16px 20px 0', margin: 0, fontSize: '13px', color: 'var(--tx-secondary)', lineHeight: '1.5' }}>
-            Copy a prompt below, paste it into an AI assistant (Claude, ChatGPT, etc.) along with your CV text, then save the output as a <code style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', background: 'var(--bg-overlay)', border: '1px solid var(--border)', padding: '1px 5px' }}>.json</code> file and use <strong>Import Resume</strong> to load it.
+        <div className="modal-content modal-content--flush">
+          <p className="modal-lead modal-lead--padded">
+            Copy a prompt below, paste it into an AI assistant with your CV text, save the output as a <code>.json</code> file, and load it with <strong>Import JSON</strong>.
           </p>
 
-          {/* Tabs */}
-          <div style={{ display: 'flex', gap: '0', borderBottom: '1px solid var(--border)', marginTop: '16px', padding: '0 20px' }}>
-            {PROMPTS.map(p => (
+          <div className="help-tabs" role="tablist" aria-label="Conversion prompts">
+            {PROMPTS.map((p) => (
               <button
                 key={p.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === p.id}
+                className={`help-tab ${activeTab === p.id ? 'is-active' : ''}`}
                 onClick={() => setActiveTab(p.id)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  borderBottom: activeTab === p.id ? '2px solid var(--accent)' : '2px solid transparent',
-                  padding: '8px 14px',
-                  marginBottom: '-1px',
-                  fontFamily: 'var(--font-sans)',
-                  fontSize: '13px',
-                  fontWeight: activeTab === p.id ? 600 : 400,
-                  color: activeTab === p.id ? 'var(--accent)' : 'var(--tx-secondary)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
               >
                 {p.label}
               </button>
             ))}
           </div>
 
-          {/* Active tab content */}
-          <div style={{ padding: '16px 20px 20px' }}>
-            <p style={{ margin: '0 0 12px', fontSize: '12px', color: 'var(--tx-secondary)', lineHeight: '1.5' }}>
-              {active.description}
-            </p>
+          <div className="help-panel">
+            <p className="modal-lead">{active.description}</p>
 
-            <div style={{ position: 'relative' }}>
-              <pre style={{
-                background: 'var(--bg-overlay)',
-                border: '1px solid var(--border)',
-                padding: '14px',
-                fontSize: '11.5px',
-                lineHeight: '1.55',
-                color: 'var(--tx-primary)',
-                overflowY: 'auto',
-                maxHeight: '320px',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                margin: 0,
-                fontFamily: 'var(--font-mono)',
-              }}>
-                {active.text}
-              </pre>
-
+            <div className="help-pre-wrap">
+              <pre className="help-pre">{active.text}</pre>
               <button
+                type="button"
+                className={`help-copy-btn ${copiedId === active.id ? 'is-copied' : ''}`}
                 onClick={() => handleCopy(active.id, active.text)}
-                style={{
-                  position: 'absolute',
-                  top: '10px',
-                  right: '10px',
-                  background: copiedId === active.id ? 'var(--success)' : 'var(--bg-surface)',
-                  color: copiedId === active.id ? 'var(--success-fg)' : 'var(--tx-secondary)',
-                  border: `1px solid ${copiedId === active.id ? 'var(--success)' : 'var(--border)'}`,
-                  padding: '5px 10px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '10px',
-                  fontWeight: 500,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.09em',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s, color 0.15s',
-                }}
               >
-                {copiedId === active.id ? '✓ Copied' : 'Copy'}
+                {copiedId === active.id ? 'Copied' : 'Copy'}
               </button>
             </div>
           </div>
         </div>
 
         <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>

@@ -39,7 +39,7 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
       setParsedData(data);
     } catch (err) {
       if (err instanceof SyntaxError) {
-        setError('Could not read file. Make sure it\'s valid JSON.');
+        setError('Could not read file. Make sure it is valid JSON.');
       } else {
         setError(`Error reading file: ${err.message}`);
       }
@@ -78,7 +78,6 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
       setImportSuccess(true);
       const resumeName = parsedData.metadata?.name || 'Imported Resume';
 
-      // Call parent callback
       setTimeout(() => {
         onImportSuccess(newId, resumeName);
       }, 500);
@@ -96,16 +95,27 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose} onKeyDown={handleKeyDown} tabIndex={0}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={onClose} onKeyDown={handleKeyDown}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-resume-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>Import Resume</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <h2 id="import-resume-title">Import JSON</h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
 
         <div className="modal-content">
-          <p style={{ marginBottom: '16px', fontSize: '13px', lineHeight: 1.5, color: 'var(--tx-secondary)' }}>
-            Select a single resume or full backup JSON file exported from this app.
+          <p className="modal-lead">
+            Choose a single résumé or full backup <code>.json</code> file exported from Ressie.
           </p>
 
           <input
@@ -113,22 +123,21 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
             type="file"
             accept=".json"
             onChange={handleFileChange}
-            style={{ display: 'none' }}
+            className="sr-only"
           />
 
           <button
+            type="button"
             className="import-file-section"
             onClick={handleFileSelect}
             disabled={loading || importSuccess}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span>{selectedFile ? 'Change file' : 'Click to select a file'}</span>
-            </div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>{selectedFile ? 'Choose a different file' : 'Select a JSON file'}</span>
           </button>
 
           {selectedFile && !error && !importSuccess && (
@@ -141,28 +150,33 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
           )}
 
           {error && (
-            <div className="import-error">
+            <div className="import-error" role="alert">
               {error}
             </div>
           )}
 
           {importSuccess && (
-            <div className="import-success">
-              ✓ Resume imported successfully! Loading...
+            <div className="import-success" role="status">
+              Imported successfully. Loading…
             </div>
           )}
 
           {parsedData && !error && !importSuccess && (
-            <div style={{ marginTop: '12px', padding: '12px', background: 'var(--bg-overlay)', border: '1px solid var(--border)', fontSize: '12px', color: 'var(--tx-secondary)' }}>
+            <div className="import-preview-meta">
               {importType === 'backup' ? (
                 <>
-                  <strong>Full Backup:</strong> {parsedData.resumes.length} resume{parsedData.resumes.length === 1 ? '' : 's'}
+                  <strong>Full backup:</strong>{' '}
+                  <span className="mono">{parsedData.resumes.length}</span>{' '}
+                  résumé{parsedData.resumes.length === 1 ? '' : 's'}
                 </>
               ) : (
                 <>
-                  <strong>Resume Name:</strong> {parsedData.metadata?.name || 'Unnamed'}
-                  <br />
-                  <strong>Template:</strong> {parsedData.metadata?.template || 'Unknown'}
+                  <div>
+                    <strong>Name:</strong> {parsedData.metadata?.name || 'Unnamed'}
+                  </div>
+                  <div>
+                    <strong>Template:</strong> {parsedData.metadata?.template || 'Unknown'}
+                  </div>
                 </>
               )}
             </div>
@@ -171,6 +185,7 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
 
         <div className="modal-footer">
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={onClose}
             disabled={loading}
@@ -178,11 +193,12 @@ const ImportResumeModal = ({ onClose, onImportSuccess }) => {
             Cancel
           </button>
           <button
+            type="button"
             className="btn btn-primary"
             onClick={handleImport}
             disabled={!parsedData || loading || importSuccess}
           >
-            {loading ? 'Importing...' : 'Import'}
+            {loading ? 'Importing…' : 'Import'}
           </button>
         </div>
       </div>
